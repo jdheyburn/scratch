@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 import typer
 
 from musictrack.cache import SourceCache
+from musictrack.commands.reconcile_get import GetDeps, run_backlog
 from musictrack.commands.reconcile_views import (
     BACKLOG_TITLE,
     POSSIBLE_TITLE,
@@ -177,7 +178,13 @@ def reconcile(
         if include_dismissed:
             console.print(backlog_table(report.absent, mark))
         else:
-            walk(store, deleters, BACKLOG_TITLE, report.absent, show_library=False)
+            absent = report.absent
+            run_backlog(
+                GetDeps.live(),
+                lambda queue: walk(
+                    store, deleters, BACKLOG_TITLE, absent, show_library=False, queue=queue
+                ),
+            )
         console.print(
             "[dim]a row here means no title matched, which is usually a naming "
             "difference rather than a missing record[/]"

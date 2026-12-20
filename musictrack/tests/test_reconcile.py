@@ -9,6 +9,7 @@ import musictrack.gather as gather_module
 from musictrack.cache import SourceCache
 from musictrack.cli import app
 from musictrack.commands.reconcile import classify
+from musictrack.commands.reconcile_get import GetDeps
 from musictrack.commands.reconcile_views import row_table
 from musictrack.console import console
 from musictrack.errors import PlexError
@@ -22,6 +23,24 @@ def no_plex(monkeypatch):
     readers are patched. Tests that care patch them again on top of this."""
     monkeypatch.setattr(gather_module.plex, "album_refs", lambda: [])
     monkeypatch.setattr(gather_module.plex, "track_refs", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def no_downloads(monkeypatch):
+    """The backlog half offers leftover downloads from dee before its walk.
+    Stand that in with an empty pending folder so no test reaches dee."""
+    deps = GetDeps(
+        purchases=list,
+        fetch_page=str,
+        download=str,
+        pending=list,
+        run_import=lambda dests: 0,
+        verify=lambda dests: {},
+        delete=lambda dests: None,
+        rescan=lambda folders: [],
+        confirm=lambda prompt: False,
+    )
+    monkeypatch.setattr(GetDeps, "live", classmethod(lambda cls: deps))
 
 
 def album(artist, title):
@@ -84,7 +103,9 @@ class FakeDismissals:
         self.added.append((source, ref, reason))
 
 
-def _static_walk(dismissals, deleters, title, rows, show_library, show_tier=False, plex=None):
+def _static_walk(
+    dismissals, deleters, title, rows, show_library, show_tier=False, plex=None, queue=None
+):
     """A `walk` stand-in for tests that aren't about walking: prints the same
     rows as a plain table instead of prompting, so the CLI stays runnable
     without feeding stdin input."""
@@ -710,3 +731,19 @@ def test_a_backlog_run_never_reads_plex(monkeypatch, tmp_path):
     monkeypatch.setattr(gather_module.plex, "track_refs", boom)
     result, _ = run(monkeypatch, tmp_path, "--backlog")
     assert result.exit_code == 0
+
+
+def test_backlog_walk_gets_a_queue_wants_walk_does_not(monkeypatch, tmp_path):
+    """`G` is for purchases only: the wants walks never get a queue."""
+    seen = []
+
+    def recording_walk(dismissals, deleters, title, rows, show_library, **kwargs):
+        seen.append((title, kwargs.get("queue")))
+
+    run(monkeypatch, tmp_path)
+    monkeypatch.setattr(reconcile_module, "walk", recording_walk)
+    result = CliRunner().invoke(app, ["reconcile"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    queues = {title: queue for title, queue in seen}
+    assert queues[reconcile_module.BACKLOG_TITLE] == []
+    assert all(q is None for t, q in queues.items() if t != reconcile_module.BACKLOG_TITLE)

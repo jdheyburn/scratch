@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 SKIP = "[bold cyan]S[/bold cyan]kip"
 DISMISS = "[bold cyan]D[/bold cyan]ismiss"
+GET = "[bold cyan]G[/bold cyan]et"
 DELETE_ERRORS = (MissingToken, RaindropError, SpotifyError)
 
 
@@ -140,7 +141,9 @@ def walk(
     show_library: bool,
     show_tier: bool = False,
     plex: PlexIndex | None = None,
+    queue: list[AlbumRef] | None = None,
 ) -> None:
+    """With a `queue`, each row also offers (G)et, which queues it for download."""
     if not rows:
         return
     console.print(f"[bold underline]{title}[/bold underline]")
@@ -148,11 +151,18 @@ def walk(
         links = plex.links(match.library) if plex is not None else []
         console.print(row_listing(candidate, match, show_library, show_tier, links))
         deleter = deleters.get(candidate.source)
-        prompt = f"{SKIP}, {DISMISS}"
+        prompt, letters = f"{SKIP}, {DISMISS}", "sd"
+        if queue is not None:
+            prompt, letters = f"{prompt}, {GET}", letters + "g"
         if deleter is not None:
             prompt += f", [bold cyan](X)[/bold cyan] delete {deleter.prompt_label}"
-        choice = _choose(prompt, "sdx" if deleter is not None else "sd", "s")
-        if choice == "d":
+            letters += "x"
+        choice = _choose(prompt, letters, "s")
+        if choice == "g":
+            assert queue is not None
+            queue.append(candidate)
+            console.print("[green]queued[/]")
+        elif choice == "d":
             reason = typer.prompt("reason", default="", show_default=False)
             dismissals.add(candidate.source, candidate.ref, reason)
             console.print("[green]dismissed[/]")
