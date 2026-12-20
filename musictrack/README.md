@@ -11,6 +11,8 @@ them, starting with Raindrop.
 
 - `uv`
 - A Raindrop personal test token at `~/.config/raindrop/token`
+- For (G)et: `curl` and `unzip` on dee, and passwordless `sudo` there, which
+  the Plex rescan uses to read Plex's token without it leaving dee
 
 ## Install
 
@@ -112,9 +114,45 @@ time: (S)kip leaves it for next time, (D)ismiss hides it from future
 reports, and every row also offers (X) to clear the entry itself — a
 Raindrop bookmark and a Spotify playlist entry are deleted for real, through
 their own APIs; Bandcamp has none, so its (X) prints the wishlist page and
-asks you to confirm you removed it there yourself. beets is never written
-to. `--wants` and `--backlog` each walk one half of the report on their
-own; with neither, both walk.
+asks you to confirm you removed it there yourself. `--wants` and
+`--backlog` each walk one half of the report on their own; with neither,
+both walk.
+
+#### Getting a missing purchase
+
+Each "bought, not found in the library" row also offers (G)et, which queues
+the album. Nothing downloads during the walk. When it ends, you see the queue
+and answer once:
+
+```text
+2 album(s) queued
+  Barker - Utility
+  Loidis - From The Toolkit Of Lovers
+Download and import 2 album(s)? [y/N]:
+```
+
+On yes, for each album:
+
+1. The FLAC download link is read from its Bandcamp download page, with your
+   cookie, on this machine. Track purchases, preorders and merch-only items
+   are reported and dropped here.
+2. dee downloads and unzips it into
+   `/mnt/nfs/media/pending/bandcamp/<Artist - Album (id)>`. Only the signed
+   link goes to dee, on curl's stdin; the cookie never leaves this machine.
+3. One `ssh -t` session runs `beet import` per album and you answer each
+   prompt as usual. Bandcamp downloads have no release id to pin, so beets
+   searches and you pick.
+4. An album counts as imported when beets added at least as many tracks as
+   the download held, during that album's own import. Skipping it at the
+   prompt never counts, even if an older copy is already in the library.
+5. Imported albums' downloads are deleted (Bandcamp keeps every purchase
+   available to download again), and Plex is asked to rescan just their
+   folders.
+
+One album failing never stops the rest. A download beets didn't take stays in
+`pending/bandcamp`, and the next backlog run offers to import it before the
+walk starts. beets is only ever written to through its own `beet import`,
+with you at the prompt.
 
 Each library match also links to its album in Plex, opened in the server's
 own web app at the address in `~/.config/plex/url` (just the scheme and host,

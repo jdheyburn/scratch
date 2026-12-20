@@ -7,6 +7,11 @@ reasoning can be checked rather than taken on faith.
 
 ## Shipped
 
+- **Get missing Bandcamp purchases** (2026-12-20). The backlog walk offers
+  (G)et on each "not found" row. Queued albums download as FLAC on dee, go
+  through a supervised `beet import`, and are verified by beets' `added`
+  time before their downloads are deleted and Plex rescans their folders.
+  Leftovers are offered before the next walk.
 - **Plex album links** (2026-09-27). Every library match `reconcile` shows,
   in the walk and in `--include-dismissed`, now links to its album in Plex,
   read from Plex's own database on dee over SSH. A match on a single track
@@ -144,12 +149,25 @@ reasoning can be checked rather than taken on faith.
 8. `PlexIndex.links()` treats any source other than `beets-track` as an
    album hit.
 
+### Getting purchases
+
+Deferred from the (G)et design, 2026-12-20:
+
+1. **Walk the backlog's "worth a look" rows.** They're counted, not walked,
+   so (G)et can't reach them. Some are real gaps under a different name.
+2. **Track purchases.** (G)et drops them with "fetch by hand": they're a
+   single file, not a zip, and import as a beets singleton.
+3. **Bandcamp's prepare step.** A format Bandcamp hasn't built yet answers
+   with HTML while its `statdownload` endpoint polls. (G)et reports that
+   album and drops it rather than polling. FLAC served directly in every
+   live check so far.
+
 ## Deliberately out of scope
 
 Not backlog — decided against, recorded so it isn't re-proposed without a
 reason to revisit:
 
-- **Writes to any source.** Bandcamp has no published write API; Spotify and
-  the beets library are left alone. The only permitted write is the SQLite
-  database `reconcile`/`dismiss`/the cache use for their own state.
+- **Unsupervised writes to the library.** beets is written only through its
+  own `beet import`, with a human at the prompt, when (G)et imports a
+  purchase. Bandcamp has no published write API and is never written to.
 - **Spotify saved albums.** A saved album means the opposite of a want.

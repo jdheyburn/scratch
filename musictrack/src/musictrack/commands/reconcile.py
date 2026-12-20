@@ -1,6 +1,7 @@
 """What you want against what you have.
 
-Read-only against beets: nothing this tool does changes the library. The
+beets is only written through its own `beet import`, when a purchase queued
+with (G)et is imported under supervision (see `reconcile_get`). The
 other three sources can all be cleared from the walk below: Raindrop and
 Spotify for real, through their own APIs; Bandcamp has none, so its entry
 opens a link and takes the human's word for it once they've used it. Reports
