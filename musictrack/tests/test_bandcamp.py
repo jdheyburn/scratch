@@ -4,7 +4,7 @@ internet."""
 import pytest
 
 from musictrack.errors import BandcampError
-from musictrack.sources.bandcamp import BandcampClient, to_ref
+from musictrack.sources.bandcamp import BandcampClient, Purchase, to_ref
 
 
 class FakeTransport:
@@ -29,7 +29,19 @@ def summary_body(purchased=2, wishlisted=1):
     return {"fan_id": 4242, "collection_summary": {"tralbum_lookup": lookup}}
 
 
-def item(item_id, title="An Album", band="An Artist", item_type="album"):
+def item(
+    item_id,
+    title="An Album",
+    band="An Artist",
+    item_type="album",
+    *,
+    sale_item_type="c",
+    sale_item_id=None,
+    tralbum_type="a",
+    download_available=True,
+    has_digital_download=True,
+    is_preorder=False,
+):
     return {
         "item_id": item_id,
         "item_type": item_type,
@@ -37,14 +49,21 @@ def item(item_id, title="An Album", band="An Artist", item_type="album"):
         "item_title": title,
         "item_url": f"https://example.bandcamp.com/album/{item_id}",
         "token": f"{item_id}::a::",
+        "sale_item_type": sale_item_type,
+        "sale_item_id": item_id + 1 if sale_item_id is None else sale_item_id,
+        "tralbum_type": tralbum_type,
+        "download_available": download_available,
+        "has_digital_download": has_digital_download,
+        "is_preorder": is_preorder,
     }
 
 
-def page(items, more=True, last=None):
+def page(items, more=True, last=None, redownload_urls=None):
     return {
         "items": items,
         "more_available": more,
         "last_token": last or (items[-1]["token"] if items else None),
+        "redownload_urls": redownload_urls or {},
     }
 
 
@@ -148,3 +167,66 @@ def test_an_unusable_summary_is_an_error_not_a_silent_zero():
     transport = FakeTransport([{"fan_id": 4242, "collection_summary": {}}])
     with pytest.raises(BandcampError):
         client(transport).summary()
+
+
+def link(n):
+    return f"https://bandcamp.com/download?from=collection&payment_id={n}&sig=SIG"
+
+
+def purchases_from(items, redownload_urls):
+    transport = FakeTransport(
+        [
+            summary_body(purchased=len(items), wishlisted=0),
+            page(items, more=False, redownload_urls=redownload_urls),
+        ]
+    )
+    return client(transport).purchases()
+
+
+def test_purchases_key_download_pages_by_sale_id():
+    """`item_id` is what the backlog stores, but Bandcamp files each download
+    page under the sale's type and id: 0 of 100 live items had them equal."""
+    items = [
+        item(10, sale_item_type="c", sale_item_id=11),
+        item(20, sale_item_type="p", sale_item_id=21),
+    ]
+    found = purchases_from(items, {"c11": link(1), "p21": link(2)})
+    assert [p.item_id for p in found] == ["10", "20"]
+    assert [p.download_page for p in found] == [link(1), link(2)]
+
+
+def test_purchase_without_a_redownload_key_has_no_page():
+    [found] = purchases_from([item(10)], {})
+    assert found.download_page is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "track", "downloadable"),
+    [
+        ({}, False, True),
+        ({"tralbum_type": "t"}, True, True),
+        ({"is_preorder": True}, False, False),
+        ({"download_available": False}, False, False),
+        ({"has_digital_download": False}, False, False),
+    ],
+)
+def test_purchase_flags(overrides, track, downloadable):
+    [found] = purchases_from([item(10, **overrides)], {"c11": link(1)})
+    assert (found.track, found.downloadable) == (track, downloadable)
+
+
+def test_download_page_hidden_from_repr():
+    found = Purchase(item_id="10", track=False, downloadable=True, download_page=link(1))
+    assert "sig" not in repr(found)
+
+
+def test_purchases_merge_links_across_pages():
+    transport = FakeTransport(
+        [
+            summary_body(purchased=2, wishlisted=0),
+            page([item(10)], redownload_urls={"c11": link(1)}),
+            page([item(20)], more=False, redownload_urls={"c21": link(2)}),
+        ]
+    )
+    found = client(transport).purchases()
+    assert [p.download_page for p in found] == [link(1), link(2)]
