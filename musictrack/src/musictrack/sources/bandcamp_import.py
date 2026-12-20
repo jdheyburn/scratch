@@ -29,8 +29,13 @@ def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
     """One supervised session: mark, then `beet import`, for each album.
 
     No `--search-id`: a Bandcamp download has no release id to pin, so beets
-    searches and the human picks. `;` so a skip or abort still runs the rest.
+    searches and the human picks. `;` so a skip or abort still runs the rest,
+    and `trap : INT` so a ^C at one prompt does too: zsh, dee's login shell,
+    otherwise dies with the beets it interrupted. Every marker is cleared
+    first, so an album this session never reaches can't be judged by the one
+    left from an earlier run.
     """
+    markers = " ".join(f"{shlex.quote(dest)}/{MARKER}" for dest in dests)
     steps = "; ".join(
         f"{NOW} > {shlex.quote(dest)}/{MARKER}; beet import {shlex.quote(dest)}" for dest in dests
     )
@@ -40,7 +45,7 @@ def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
         "-o",
         "RemoteCommand=none",
         HOST,
-        f"cd {shlex.quote(directory)} && {steps}",
+        f"trap : INT; cd {shlex.quote(directory)} && rm -f -- {markers}; {steps}",
     ]
 
 
@@ -109,5 +114,9 @@ def verify(
     for i, dest in enumerate(ordered):
         start, count = marks[dest]
         end = marks[ordered[i + 1]][0] if i + 1 < len(ordered) else now
+        # Out of order means a marker this session didn't write. beets swaps a
+        # reversed range, which would hand this album another one's items.
+        if start >= end:
+            continue
         result[dest] = judge(count, run(added_query(start, end)).splitlines())
     return result

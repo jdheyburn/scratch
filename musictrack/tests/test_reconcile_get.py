@@ -199,3 +199,26 @@ def test_run_backlog_survives_an_unreachable_dee(capsys):
     run_backlog(deps, lambda queue: walked.append(True))
     assert walked == [True]
     assert "timed out" in capsys.readouterr().out
+
+
+def test_ssh_failure_skips_verify():
+    """ssh exiting 255 means no import ran, so every marker is stale."""
+    fakes = Fakes(verified={"d1": f"{LIB}/A/B"})
+    deps = fakes.deps()
+    deps.run_import = lambda dests: 255
+    summary = finish(["d1"], deps, GetSummary())
+    assert summary.skipped == ["d1"] and summary.imported == []
+    assert "delete" not in fakes.calls
+
+
+def test_each_link_is_fetched_just_before_its_download():
+    """Download links are signed and may expire; the spec fetches each one
+    just before its download, not all up front."""
+    order = []
+    fakes = Fakes()
+    deps = fakes.deps()
+    deps.fetch_page = lambda url: order.append(f"fetch {url}") or PAGE
+    download = deps.download
+    deps.download = lambda item: order.append(f"download {item.ref}") or download(item)
+    get_albums([row("1"), row("2")], deps)
+    assert order == ["fetch page 1", "download 1", "fetch page 2", "download 2"]

@@ -29,6 +29,8 @@ from musictrack.sources.dee import run_interactive
 from musictrack.sources.plex_rescan import rescan
 
 PIPELINE_ERRORS = (SourceError, RemoteError, MissingToken)
+# ssh's own failure: the session never ran, so no import happened.
+SSH_FAILED = 255
 
 
 @dataclass
@@ -90,25 +92,32 @@ def get_albums(queued: Sequence[AlbumRef], deps: GetDeps) -> GetSummary | None:
     if not deps.confirm(f"Download and import {len(queued)} album(s)?"):
         return None
     summary = GetSummary()
-    downloads, dropped = resolve(queued, deps.purchases(), deps.fetch_page)
-    for gone in dropped:
-        console.print(f"[yellow]{gone.artist} - {gone.album}: {gone.reason}[/]")
-        summary.failed.append((f"{gone.artist} - {gone.album}", gone.reason))
+    purchases = deps.purchases()
     dests = []
-    for item in downloads:
-        label = f"{item.artist} - {item.album}"
-        console.print(f"[bold]{label}[/] [dim]{item.size_mb}[/]")
-        try:
-            dests.append(deps.download(item))
-        except DownloadError as problem:
-            console.print(f"[red]{label}: {problem}[/]")
-            summary.failed.append((label, str(problem)))
+    # One album at a time: download links are signed and may expire, so each
+    # is read just before its download rather than all up front.
+    for row in queued:
+        downloads, dropped = resolve([row], purchases, deps.fetch_page)
+        for gone in dropped:
+            console.print(f"[yellow]{gone.artist} - {gone.album}: {gone.reason}[/]")
+            summary.failed.append((f"{gone.artist} - {gone.album}", gone.reason))
+        for item in downloads:
+            label = f"{item.artist} - {item.album}"
+            console.print(f"[bold]{label}[/] [dim]{item.size_mb}[/]")
+            try:
+                dests.append(deps.download(item))
+            except DownloadError as problem:
+                console.print(f"[red]{label}: {problem}[/]")
+                summary.failed.append((label, str(problem)))
     return finish(dests, deps, summary) if dests else summary
 
 
 def finish(dests: Sequence[str], deps: GetDeps, summary: GetSummary) -> GetSummary:
     """Import, keep what beets took, delete those downloads, rescan Plex."""
-    deps.run_import(dests)
+    if deps.run_import(dests) == SSH_FAILED:
+        console.print("[red]could not start the import session on dee[/]")
+        summary.skipped += list(dests)
+        return summary
     folders = deps.verify(dests)
     passed = [dest for dest in dests if folders.get(dest)]
     summary.skipped += [dest for dest in dests if not folders.get(dest)]

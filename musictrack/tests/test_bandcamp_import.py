@@ -105,11 +105,68 @@ def test_verify_uses_consecutive_windows():
     def run(script):
         if script.startswith("beet ls"):
             asked.append(script)
-            if "added:S1..S2" in script:
+            if "added:2026-12-20T20:00:00..2026-12-20T20:05:00" in script:
                 return f"1@@{LIB}/A/B/01.flac\n1@@{LIB}/A/B/02.flac\n"
             return ""
-        return "d1@@S1@@2\nd2@@S2@@1\nnow@@NOW\n"
+        return "d1@@2026-12-20T20:00:00@@2\nd2@@2026-12-20T20:05:00@@1\nnow@@2026-12-20T20:09:00\n"
 
     result = verify(["d1", "d2", "d3"], run, "/pending")
-    assert asked == [added_query("S1", "S2"), added_query("S2", "NOW")]
+    assert asked == [
+        added_query("2026-12-20T20:00:00", "2026-12-20T20:05:00"),
+        added_query("2026-12-20T20:05:00", "2026-12-20T20:09:00"),
+    ]
     assert result == {"d1": f"{LIB}/A/B", "d2": None, "d3": None}
+
+
+def fake_beet(tmp_path, body):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "beet").write_text(f"#!/bin/sh\n{body}\n")
+    (bin_dir / "beet").chmod(0o755)
+    return bin_dir
+
+
+@pytest.mark.skipif(not ZSH, reason="needs zsh")
+def test_stale_markers_are_cleared_before_any_import(tmp_path):
+    """A leftover keeps the marker from the run it was skipped in. If this
+    session dies before reaching it, verify must not find that old marker."""
+    for dest in ("a (1)", "b (2)"):
+        (tmp_path / dest).mkdir()
+    (tmp_path / "b (2)" / ".import-started").write_text("2026-12-20T20:00:00\n")
+    bin_dir = fake_beet(tmp_path, "kill -KILL $PPID")
+    script = import_command(["a (1)", "b (2)"], str(tmp_path))[5]
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    subprocess.run([ZSH, "-c", script], env=env, capture_output=True)
+    assert (tmp_path / "a (1)" / ".import-started").exists()
+    assert not (tmp_path / "b (2)" / ".import-started").exists()
+
+
+@pytest.mark.skipif(not ZSH, reason="needs zsh")
+def test_ctrl_c_at_one_prompt_still_runs_the_rest(tmp_path):
+    """^C reaches the whole foreground process group. zsh, dee's login shell,
+    would otherwise die with the beets it interrupted."""
+    for dest in ("a (1)", "b (2)"):
+        (tmp_path / dest).mkdir()
+    bin_dir = fake_beet(
+        tmp_path, 'case "$2" in a*) kill -INT 0; sleep 1;; *) touch "$2/imported";; esac'
+    )
+    script = import_command(["a (1)", "b (2)"], str(tmp_path))[5]
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    subprocess.run([ZSH, "-c", script], env=env, capture_output=True, start_new_session=True)
+    assert (tmp_path / "b (2)" / "imported").exists()
+
+
+def test_verify_reversed_window_is_none():
+    """An out-of-order marker must never become a beets range: beets swaps a
+    reversed range, which would hand this album someone else's items."""
+    asked = []
+
+    def run(script):
+        if script.startswith("beet ls"):
+            asked.append(script)
+            return f"1@@{LIB}/V/A/01.flac\n"
+        return "d1@@2026-12-22T10:00:00@@1\nd2@@2026-12-20T20:00:00@@1\nnow@@2026-12-22T11:00:00\n"
+
+    result = verify(["d1", "d2"], run, "/pending")
+    assert result["d1"] is None
+    assert added_query("2026-12-22T10:00:00", "2026-12-20T20:00:00") not in asked
