@@ -43,15 +43,14 @@ def to_ref(item: dict, source: str) -> AlbumRef:
 
 def to_purchase(item: dict, links: dict[str, str]) -> Purchase:
     """Bandcamp files each download page under the sale's type and id, which
-    never equal `item_id`: 0 of 100 live items had them match."""
+    never equal `item_id`: 0 of 100 live items had them match.
+
+    `has_digital_download` is not read: it was None on all 398 live items,
+    digital albums included."""
     key = f"{item.get('sale_item_type')}{item.get('sale_item_id')}"
     return Purchase(
         item_id=str(item.get("item_id")),
         track=item.get("tralbum_type") == "t",
-        downloadable=bool(
-            item.get("download_available")
-            and item.get("has_digital_download")
-            and not item.get("is_preorder")
-        ),
+        downloadable=bool(item.get("download_available") and not item.get("is_preorder")),
         download_page=links.get(key),
     )

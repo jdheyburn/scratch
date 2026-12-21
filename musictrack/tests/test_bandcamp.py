@@ -39,7 +39,7 @@ def item(
     sale_item_id=None,
     tralbum_type="a",
     download_available=True,
-    has_digital_download=True,
+    has_digital_download=None,
     is_preorder=False,
 ):
     return {
@@ -207,7 +207,8 @@ def test_purchase_without_a_redownload_key_has_no_page():
         ({"tralbum_type": "t"}, True, True),
         ({"is_preorder": True}, False, False),
         ({"download_available": False}, False, False),
-        ({"has_digital_download": False}, False, False),
+        # Live Bandcamp leaves this None on every item, digital albums included.
+        ({"has_digital_download": None}, False, True),
     ],
 )
 def test_purchase_flags(overrides, track, downloadable):
