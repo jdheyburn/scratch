@@ -2,7 +2,10 @@
 
 Each purchase's download page is HTML with the downloads in a `data-blob`
 attribute: HTML-escaped JSON listing every format with a signed URL. That URL
-serves the zip directly, with no cookie, so only it ever leaves this machine.
+is not always the zip: one bought through a bundle redirects to a web page.
+Bandcamp's own page first asks `statdownload`, whose `download_url` serves the
+zip with no cookie, so resolving does the same and only that URL ever leaves
+this machine.
 """
 
 from __future__ import annotations
@@ -10,6 +13,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
@@ -21,6 +25,8 @@ from musictrack.sources.bandcamp import USER_AGENT
 from musictrack.sources.bandcamp_models import Purchase
 
 BLOB = re.compile(r'data-blob="([^"]*)"')
+STAT_RESULT = re.compile(r"statResult \( (\{.*\}) \)", re.DOTALL)
+NOT_READY = "Bandcamp hasn't prepared the FLAC zip yet, try later"
 
 
 @dataclass(frozen=True)
@@ -62,6 +68,26 @@ def flac_link(page_html: str) -> tuple[str, str] | None:
     return flac["url"], flac.get("size_mb") or ""
 
 
+def stat_url(url: str, rand: str | None = None) -> str:
+    """The question Bandcamp's download page asks before fetching: is it ready?"""
+    rand = rand if rand is not None else str(int(time.time() * 1000))
+    return f"{url.replace('/download/', '/statdownload/', 1)}&.rand={rand}&.vrs=1"
+
+
+def ready_url(body: str) -> str | None:
+    """The zip's URL from statdownload's JSONP reply, or None when it isn't ready."""
+    found = STAT_RESULT.search(body)
+    if not found:
+        return None
+    try:
+        result = json.loads(found.group(1))
+    except ValueError:
+        return None
+    if not isinstance(result, dict) or result.get("result") != "ok":
+        return None
+    return result.get("download_url") or None
+
+
 def _reason(purchase: Purchase | None) -> str | None:
     """Why a row can't be fetched without reading its page, if it can't."""
     if purchase is None:
@@ -89,14 +115,17 @@ def resolve(
         reason = _reason(purchase)
         if reason is None:
             assert purchase is not None and purchase.download_page
+            ready = None
             try:
                 link = flac_link(fetch_page(purchase.download_page))
+                if link is not None:
+                    ready = ready_url(fetch_page(stat_url(link[0])))
             except BandcampError as problem:
                 link, reason = None, f"download page failed: {problem}"
-            if link is not None:
-                downloads.append(Download(row.ref, row.artist, row.album, link[1], link[0]))
+            if link is not None and ready is not None:
+                downloads.append(Download(row.ref, row.artist, row.album, link[1], ready))
                 continue
-            reason = reason or "no FLAC on the download page"
+            reason = reason or (NOT_READY if link else "no FLAC on the download page")
         dropped.append(Dropped(row.ref, row.artist, row.album, reason))
     return downloads, dropped
 

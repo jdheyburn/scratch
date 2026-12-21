@@ -7,11 +7,40 @@ import pytest
 
 from musictrack.errors import BandcampError
 from musictrack.models import AlbumRef
-from musictrack.sources.bandcamp_download import Download, Dropped, flac_link, resolve
+from musictrack.sources.bandcamp_download import (
+    Download,
+    Dropped,
+    flac_link,
+    ready_url,
+    resolve,
+    stat_url,
+)
 from musictrack.sources.bandcamp_models import Purchase
 
 PAGE = (Path(__file__).parent / "fixtures" / "bandcamp_download_page.html").read_text()
 FLAC = "https://popplers5.bandcamp.com/download/album?enc=flac&id=1&sig=SIG"
+READY = "https://p4.bcbits.com/download/album/abc/flac/1"
+# Bandcamp's reply to statdownload, captured live 2026-12-21, URLs replaced.
+STAT_OK = (
+    "if ( window.Downloads ) { Downloads.statResult ( "
+    '{"result":"ok","url":"popplers5.bandcamp.com/statdownload/album?id=1","host":"x",'
+    f'"download_url":"{READY}"}} ) }};'
+)
+STAT_BUSY = 'if ( window.Downloads ) { Downloads.statResult ( {"result":"err","retry_url":"x"} ) };'
+
+
+def fetching(pages):
+    """A fetch that answers every statdownload with `STAT_OK` unless told
+    otherwise, and records what it was asked for."""
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        if "/statdownload/" in url:
+            return pages.get("stat", STAT_OK)
+        return pages[url]
+
+    return fetch, fetched
 
 
 def queued(ref):
@@ -39,6 +68,45 @@ def test_flac_link_none(page):
     assert flac_link(page) is None
 
 
+def test_stat_url_asks_whether_the_zip_is_ready():
+    assert stat_url(FLAC, "7") == (
+        "https://popplers5.bandcamp.com/statdownload/album?enc=flac&id=1&sig=SIG&.rand=7&.vrs=1"
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "url"),
+    [
+        (STAT_OK, READY),
+        (STAT_BUSY, None),
+        ("<html>sign in</html>", None),
+        ("Downloads.statResult ( {not json} )", None),
+    ],
+)
+def test_ready_url(body, url):
+    assert ready_url(body) == url
+
+
+def test_resolve_uses_the_ready_url():
+    """A link bought through a bundle redirects to a web page until
+    statdownload is asked; its `download_url` serves the zip."""
+    fetch, fetched = fetching({page_link("1"): PAGE})
+    purchases = [Purchase("1", track=False, downloadable=True, download_page=page_link("1"))]
+    downloads, dropped = resolve([queued("1")], purchases, fetch)
+    assert downloads == [Download("1", "Artist 1", "Album 1", "472.1MB", READY)]
+    assert dropped == []
+    assert fetched[0] == page_link("1")
+    assert fetched[1].startswith(FLAC.replace("/download/", "/statdownload/"))
+
+
+def test_resolve_drops_a_zip_bandcamp_has_not_prepared():
+    fetch, _ = fetching({page_link("1"): PAGE, "stat": STAT_BUSY})
+    purchases = [Purchase("1", track=False, downloadable=True, download_page=page_link("1"))]
+    downloads, dropped = resolve([queued("1")], purchases, fetch)
+    assert downloads == []
+    assert [d.reason for d in dropped] == ["Bandcamp hasn't prepared the FLAC zip yet, try later"]
+
+
 def test_resolve_drops_with_reasons():
     rows = [queued(r) for r in ("1", "2", "3", "4", "5", "6")]
     purchases = [
@@ -48,15 +116,9 @@ def test_resolve_drops_with_reasons():
         Purchase("5", track=False, downloadable=True, download_page=page_link("5")),
         Purchase("6", track=False, downloadable=True, download_page=page_link("6")),
     ]
-    pages = {page_link("5"): "<html>no blob here</html>", page_link("6"): PAGE}
-    fetched = []
-
-    def fetch(url):
-        fetched.append(url)
-        return pages[url]
-
+    fetch, fetched = fetching({page_link("5"): "<html>no blob here</html>", page_link("6"): PAGE})
     downloads, dropped = resolve(rows, purchases, fetch)
-    assert downloads == [Download("6", "Artist 6", "Album 6", "472.1MB", FLAC)]
+    assert downloads == [Download("6", "Artist 6", "Album 6", "472.1MB", READY)]
     assert [(d.ref, d.reason) for d in dropped] == [
         ("1", "not in the live collection"),
         ("2", "track purchase, fetch by hand"),
@@ -64,7 +126,10 @@ def test_resolve_drops_with_reasons():
         ("4", "no download page"),
         ("5", "no FLAC on the download page"),
     ]
-    assert fetched == [page_link("5"), page_link("6")]
+    assert [url for url in fetched if "/statdownload/" not in url] == [
+        page_link("5"),
+        page_link("6"),
+    ]
 
 
 def test_resolve_page_failure_drops_only_that_row():
@@ -77,7 +142,7 @@ def test_resolve_page_failure_drops_only_that_row():
     def fetch(url):
         if url == page_link("1"):
             raise BandcampError("Bandcamp returned 500 for GET …")
-        return PAGE
+        return STAT_OK if "/statdownload/" in url else PAGE
 
     downloads, dropped = resolve(rows, purchases, fetch)
     assert dropped == [

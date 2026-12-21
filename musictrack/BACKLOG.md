@@ -157,10 +157,11 @@ Deferred from the (G)et design, 2026-12-20:
    so (G)et can't reach them. Some are real gaps under a different name.
 2. **Track purchases.** (G)et drops them with "fetch by hand": they're a
    single file, not a zip, and import as a beets singleton.
-3. **Bandcamp's prepare step.** A format Bandcamp hasn't built yet answers
-   with HTML while its `statdownload` endpoint polls. (G)et reports that
-   album and drops it rather than polling. FLAC served directly in every
-   live check so far.
+3. **Polling a zip Bandcamp is still building.** (G)et asks `statdownload`
+   for every album and downloads its `download_url`; a link bought through a
+   bundle only serves the zip that way. When the answer isn't "ok", (G)et
+   drops the album with "try later" rather than polling. Every live answer
+   so far has been "ok".
 4. **Leftovers with awkward names.** A folder in pending whose name starts
    with `.` is never listed; one starting with `-` breaks `beet import`.
    (G)et never names folders that way, but a hand-made one could.
@@ -176,6 +177,10 @@ Deferred from the (G)et design, 2026-12-20:
    never contain one.
 9. **Ending the walk early.** There's no key that stops the walk and still
    gets what's queued so far.
+10. **A stray `response.json` in pending.** beets' Bandcamp plugin writes its
+    search response into the directory `beet import` runs from, which is
+    `pending/bandcamp`. It's harmless and not listed as a leftover, but it
+    stays there until deleted by hand.
 
 ## Deliberately out of scope
 

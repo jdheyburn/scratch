@@ -37,8 +37,15 @@ def rows(*refs):
     return [(row(ref), index.look_up(row(ref))) for ref in refs]
 
 
-BLOB = {"digital_items": [{"downloads": {"flac": {"url": "https://x/?sig=SIG", "size_mb": "1MB"}}}]}
+FLAC = {"url": "https://x/download/album?sig=SIG", "size_mb": "1MB"}
+BLOB = {"digital_items": [{"downloads": {"flac": FLAC}}]}
 PAGE = f'<div data-blob="{html.escape(json.dumps(BLOB))}"></div>'
+STAT = 'Downloads.statResult ( {"result":"ok","download_url":"https://x/zip"} )'
+
+
+def bandcamp(url):
+    """The download page, or statdownload's reply when that's what's asked."""
+    return STAT if "/statdownload/" in url else PAGE
 
 
 @dataclass
@@ -76,7 +83,7 @@ class Fakes:
             purchases=lambda: [
                 Purchase(r, track=False, downloadable=True, download_page=f"page {r}") for r in refs
             ],
-            fetch_page=lambda url: PAGE,
+            fetch_page=bandcamp,
             download=download,
             pending=lambda: list(self.waiting),
             run_import=lambda dests: self.record("import", list(dests)) or 0,
@@ -217,8 +224,16 @@ def test_each_link_is_fetched_just_before_its_download():
     order = []
     fakes = Fakes()
     deps = fakes.deps()
-    deps.fetch_page = lambda url: order.append(f"fetch {url}") or PAGE
+    deps.fetch_page = lambda url: order.append(f"fetch {url.split('?')[0]}") or bandcamp(url)
     download = deps.download
     deps.download = lambda item: order.append(f"download {item.ref}") or download(item)
     get_albums([row("1"), row("2")], deps)
-    assert order == ["fetch page 1", "download 1", "fetch page 2", "download 2"]
+    stat = "fetch https://x/statdownload/album"
+    assert order == [
+        "fetch page 1",
+        stat,
+        "download 1",
+        "fetch page 2",
+        stat,
+        "download 2",
+    ]
