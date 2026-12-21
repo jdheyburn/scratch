@@ -11,6 +11,7 @@ pass an album that was skipped at the prompt but already sat in the library.
 from __future__ import annotations
 
 import posixpath
+import re
 import shlex
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -23,6 +24,17 @@ DELIMITER = "@@"
 BEETS_FORMAT = f"$album_id{DELIMITER}$path"
 # Local time on purpose: beets reads the dates in a query as local time.
 NOW = "date +%Y-%m-%dT%H:%M:%S"
+# `destination` ends every folder with the purchase's item id.
+ITEM_ID = re.compile(r"\((\d+)\)$")
+
+
+def beet_import(dest: str) -> str:
+    """`beet import`, stamping the album with its Bandcamp id when the folder
+    carries one. The id outlives a rename at the prompt and Use-as-is, so the
+    backlog knows the album is owned whatever beets ends up calling it."""
+    found = ITEM_ID.search(dest)
+    stamp = f"--set bandcamp_id={found.group(1)} " if found else ""
+    return f"beet import {stamp}{shlex.quote(dest)}"
 
 
 def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
@@ -37,7 +49,7 @@ def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
     """
     markers = " ".join(f"{shlex.quote(dest)}/{MARKER}" for dest in dests)
     steps = "; ".join(
-        f"{NOW} > {shlex.quote(dest)}/{MARKER}; beet import {shlex.quote(dest)}" for dest in dests
+        f"{NOW} > {shlex.quote(dest)}/{MARKER}; {beet_import(dest)}" for dest in dests
     )
     return [
         "ssh",

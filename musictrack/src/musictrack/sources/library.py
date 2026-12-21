@@ -5,6 +5,11 @@ empty album field, so `beet ls -a` cannot see it: of 27 Bandcamp track
 purchases, 21 are in the library and none of them appears in the album dump.
 Reporting those as missing would be the tool's most common lie.
 
+Each row also carries the album's Bandcamp identity, when beets has one:
+`bandcamp_id`, which (G)et stamps on every import, and the page address
+beets' Bandcamp plugin stores as `mb_albumid` (`mb_trackid` for a track).
+Both outlive a rename at the import prompt, where artist and title do not.
+
 Two dumps rather than a query per candidate. Asking beets about each of the
 1897 candidates one at a time would be 1897 SSH round trips for the same
 answer.
@@ -26,8 +31,10 @@ Runner = Callable[[str], str]
 # those rows in the wrong place without ever raising anything.
 DELIMITER = "@@"
 
-ALBUM_FORMAT = f"$albumartist{DELIMITER}$album"
-TRACK_FORMAT = f"$artist{DELIMITER}$title"
+# `%ifdef` because beets prints an unset flexible field as its own name.
+BANDCAMP_ID = "%ifdef{bandcamp_id,$bandcamp_id}"
+ALBUM_FORMAT = f"$albumartist{DELIMITER}$album{DELIMITER}{BANDCAMP_ID}{DELIMITER}$mb_albumid"
+TRACK_FORMAT = f"$artist{DELIMITER}$title{DELIMITER}{BANDCAMP_ID}{DELIMITER}$mb_trackid"
 
 
 def _lines(run: Runner, script: str) -> list[str]:
@@ -38,15 +45,22 @@ def _lines(run: Runner, script: str) -> list[str]:
     return [line for line in output.splitlines() if line.strip()]
 
 
+def _refs(run: Runner, script: str, source: str) -> list[AlbumRef]:
+    found = []
+    for line in _lines(run, script):
+        parts = line.split(DELIMITER)
+        if len(parts) != 4:
+            continue
+        artist, title, bandcamp_id, release = parts
+        # A MusicBrainz release id is a UUID; only an address can match a shop.
+        url = release if release.startswith(("http://", "https://")) else ""
+        found.append(AlbumRef(source=source, artist=artist, album=title, ref=bandcamp_id, url=url))
+    return found
+
+
 def album_refs(run: Runner = run_remote) -> list[AlbumRef]:
     """Every album beets holds."""
-    found = []
-    for line in _lines(run, f"beet ls -a -f '{ALBUM_FORMAT}'"):
-        parts = line.split(DELIMITER)
-        if len(parts) != 2:
-            continue
-        found.append(AlbumRef(source="beets", artist=parts[0], album=parts[1], ref=""))
-    return found
+    return _refs(run, f"beet ls -a -f '{ALBUM_FORMAT}'", "beets")
 
 
 def track_refs(run: Runner = run_remote) -> list[AlbumRef]:
@@ -55,10 +69,4 @@ def track_refs(run: Runner = run_remote) -> list[AlbumRef]:
     `album` holds the track title, because for a singleton that is the only
     name the record has.
     """
-    found = []
-    for line in _lines(run, f"beet ls -f '{TRACK_FORMAT}'"):
-        parts = line.split(DELIMITER)
-        if len(parts) != 2:
-            continue
-        found.append(AlbumRef(source="beets-track", artist=parts[0], album=parts[1], ref=""))
-    return found
+    return _refs(run, f"beet ls -f '{TRACK_FORMAT}'", "beets-track")

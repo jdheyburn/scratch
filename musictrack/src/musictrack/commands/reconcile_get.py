@@ -16,9 +16,11 @@ import typer
 from musiclib.errors import RemoteError
 from musiclib.remote import run_remote
 
+from musictrack.cache import SourceCache
 from musictrack.config import load_bandcamp_cookie
 from musictrack.console import console
 from musictrack.errors import DownloadError, MissingToken, SourceError
+from musictrack.gather import BEETS
 from musictrack.models import AlbumRef
 from musictrack.sources.bandcamp import BandcampClient
 from musictrack.sources.bandcamp_dee import delete_script, download, pending
@@ -29,6 +31,15 @@ from musictrack.sources.dee import run_interactive
 from musictrack.sources.plex_rescan import rescan
 
 PIPELINE_ERRORS = (SourceError, RemoteError, MissingToken)
+
+
+def forget_library() -> None:
+    """Make the next run read beets live rather than offer what was just imported."""
+    cache = SourceCache()
+    for key in BEETS:
+        cache.forget(key)
+
+
 # ssh's own failure: the session never ran, so no import happened.
 SSH_FAILED = 255
 
@@ -46,6 +57,7 @@ class GetDeps:
     delete: Callable[[Sequence[str]], None]
     rescan: Callable[[Sequence[str]], list[str]]
     confirm: Callable[[str], bool]
+    forget_library: Callable[[], None]
 
     @classmethod
     def live(cls) -> GetDeps:
@@ -71,6 +83,7 @@ class GetDeps:
             delete=delete,
             rescan=rescan,
             confirm=lambda prompt: typer.confirm(prompt, default=False),
+            forget_library=forget_library,
         )
 
 
@@ -118,6 +131,8 @@ def finish(dests: Sequence[str], deps: GetDeps, summary: GetSummary) -> GetSumma
         console.print("[red]could not start the import session on dee[/]")
         summary.skipped += list(dests)
         return summary
+    # The session ran, so beets may have changed even where verify fails it.
+    deps.forget_library()
     folders = deps.verify(dests)
     passed = [dest for dest in dests if folders.get(dest)]
     summary.skipped += [dest for dest in dests if not folders.get(dest)]

@@ -6,6 +6,9 @@ found` was wrong nine times in ten: shops and taggers name the same record
 differently and every difference reads as absence. So the verdicts are graded,
 and the caller is expected to present `ABSENT` as a candidate to check rather
 than as work to do.
+
+Identity comes before any of that. A Bandcamp purchase whose id or page address
+beets holds is owned, whatever the album is called now.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from musictrack.albumkey import agree, artists, key, loose
 from musictrack.models import AlbumRef
@@ -29,6 +33,16 @@ class Match:
     verdict: str
     library: AlbumRef | None = None
     tier: str = ""
+
+
+def address(url: str) -> str:
+    """A Bandcamp page address in one spelling: https, lower-case host, no
+    query, no trailing slash. Anything else is no address at all."""
+    parts = urlsplit(url.strip())
+    host = parts.netloc.lower()
+    if not host.endswith("bandcamp.com") or not parts.path.strip("/"):
+        return ""
+    return f"https://{host}/{parts.path.strip('/')}"
 
 
 def variants(artist: str, album: str) -> list[tuple[str, str]]:
@@ -56,6 +70,13 @@ class LibraryIndex:
         self._album_loose: dict[str, list[AlbumRef]] = defaultdict(list)
         self._track_exact: dict[str, list[AlbumRef]] = defaultdict(list)
         self._track_loose: dict[str, list[AlbumRef]] = defaultdict(list)
+        self._by_id: dict[str, AlbumRef] = {}
+        self._by_address: dict[str, AlbumRef] = {}
+        for ref in (*albums, *tracks):
+            if ref.ref:
+                self._by_id.setdefault(ref.ref, ref)
+            if address(ref.url):
+                self._by_address.setdefault(address(ref.url), ref)
         for ref in albums:
             self._album_exact[key(ref.album)].append(ref)
             self._album_loose[loose(ref.album)].append(ref)
@@ -64,7 +85,12 @@ class LibraryIndex:
             self._track_loose[loose(ref.album)].append(ref)
 
     def look_up(self, candidate: AlbumRef) -> Match:
-        """Albums before tracks, exact before loose, for each reading in turn."""
+        """Identity first, then albums before tracks, exact before loose, for
+        each reading in turn."""
+        if candidate.source.startswith("bandcamp") and candidate.ref in self._by_id:
+            return Match(OWNED, self._by_id[candidate.ref], "bandcamp-id")
+        if address(candidate.url) in self._by_address:
+            return Match(OWNED, self._by_address[address(candidate.url)], "bandcamp-url")
         tiers = (
             (self._album_exact, key, OWNED, "album-exact"),
             (self._album_loose, loose, POSSIBLE, "album-loose"),

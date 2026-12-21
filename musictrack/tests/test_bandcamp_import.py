@@ -33,12 +33,20 @@ def zsh(script, path=None):
 
 
 @pytest.mark.skipif(not ZSH, reason="needs zsh")
+def test_import_command_stamps_each_album_with_its_bandcamp_id(tmp_path):
+    """The id outlives renames at the prompt and Use-as-is, so the backlog
+    knows the album is owned whatever beets ends up calling it."""
+    script = import_command(["Bok Bok - Vol 2 (85550951)", "hand made"], str(tmp_path))[5]
+    assert "beet import --set bandcamp_id=85550951 'Bok Bok - Vol 2 (85550951)'" in script
+    assert "beet import 'hand made'" in script
+
+
 def test_import_command_marks_then_imports_each(tmp_path):
     dests = ["A - B (1)", "It's (2)"]
     argv = import_command(dests, str(tmp_path))
     assert argv[:5] == ["ssh", "-t", "-o", "RemoteCommand=none", "dee"]
     script = argv[5]
-    first, second = script.index("beet import 'A - B (1)'"), script.index("beet import 'It'")
+    first, second = script.index("bandcamp_id=1 'A - B (1)'"), script.index("bandcamp_id=2 'It'")
     assert script.index("'A - B (1)'/.import-started") < first < second
     assert "--search-id" not in script
     for dest in dests:
@@ -148,7 +156,8 @@ def test_ctrl_c_at_one_prompt_still_runs_the_rest(tmp_path):
     for dest in ("a (1)", "b (2)"):
         (tmp_path / dest).mkdir()
     bin_dir = fake_beet(
-        tmp_path, 'case "$2" in a*) kill -INT 0; sleep 1;; *) touch "$2/imported";; esac'
+        tmp_path,
+        'for d; do :; done; case "$d" in a*) kill -INT 0; sleep 1;; *) touch "$d/imported";; esac',
     )
     script = import_command(["a (1)", "b (2)"], str(tmp_path))[5]
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}

@@ -91,6 +91,7 @@ class Fakes:
             delete=lambda dests: self.record("delete", list(dests)),
             rescan=rescan,
             confirm=confirm,
+            forget_library=lambda: self.record("forget", True),
         )
 
 
@@ -154,10 +155,19 @@ def test_only_verified_dests_are_deleted_and_rescanned():
     assert summary.rescanned == [f"{LIB}/A/B"]
 
 
+def test_an_import_makes_the_next_run_read_beets_again():
+    """Otherwise the next walk offers what was just imported."""
+    fakes = Fakes(verified={"d1": f"{LIB}/A/B"})
+    finish(["d1"], fakes.deps(), GetSummary())
+    assert fakes.calls["forget"] == [True]
+
+
 def test_nothing_verified_deletes_and_rescans_nothing():
     fakes = Fakes()
     summary = finish(["d1"], fakes.deps(), GetSummary())
     assert "delete" not in fakes.calls and "rescan" not in fakes.calls
+    # A partial import (11 of 12 tracks) still changed beets.
+    assert fakes.calls["forget"] == [True]
     assert summary.skipped == ["d1"]
 
 
@@ -216,6 +226,7 @@ def test_ssh_failure_skips_verify():
     summary = finish(["d1"], deps, GetSummary())
     assert summary.skipped == ["d1"] and summary.imported == []
     assert "delete" not in fakes.calls
+    assert "forget" not in fakes.calls
 
 
 def test_each_link_is_fetched_just_before_its_download():

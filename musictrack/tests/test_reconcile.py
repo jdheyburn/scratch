@@ -39,6 +39,7 @@ def no_downloads(monkeypatch):
         delete=lambda dests: None,
         rescan=lambda folders: [],
         confirm=lambda prompt: False,
+        forget_library=lambda: None,
     )
     monkeypatch.setattr(GetDeps, "live", classmethod(lambda cls: deps))
 
