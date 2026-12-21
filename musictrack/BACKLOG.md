@@ -161,6 +161,21 @@ Deferred from the (G)et design, 2026-12-20:
    with HTML while its `statdownload` endpoint polls. (G)et reports that
    album and drops it rather than polling. FLAC served directly in every
    live check so far.
+4. **Leftovers with awkward names.** A folder in pending whose name starts
+   with `.` is never listed; one starting with `-` breaks `beet import`.
+   (G)et never names folders that way, but a hand-made one could.
+5. **Dropping a leftover.** The prompt can only import every leftover or
+   none. One that beets skips as a duplicate comes back every run until it's
+   deleted on dee by hand.
+6. **Rescan status codes.** A folder Plex refuses is reported without the
+   HTTP status it answered with.
+7. **Verify failures lose the summary.** If the ssh read in verify fails,
+   the failures listed before it aren't repeated at the end.
+8. **Control characters in a download URL.** `curl_config` escapes quotes
+   and backslashes but doesn't reject a newline. Bandcamp's signed URLs
+   never contain one.
+9. **Ending the walk early.** There's no key that stops the walk and still
+   gets what's queued so far.
 
 ## Deliberately out of scope
 
