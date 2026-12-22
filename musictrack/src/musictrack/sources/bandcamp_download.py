@@ -27,6 +27,10 @@ from musictrack.sources.bandcamp_models import Purchase
 BLOB = re.compile(r'data-blob="([^"]*)"')
 STAT_RESULT = re.compile(r"statResult \( (\{.*\}) \)", re.DOTALL)
 NOT_READY = "Bandcamp hasn't prepared the FLAC zip yet, try later"
+PAGE_TIMEOUT = 30
+# statdownload can hold its answer while Bandcamp builds the zip: twice live it
+# outlasted 30s on the first ask and took 0.5s when asked again later.
+STAT_TIMEOUT = 180
 
 
 @dataclass(frozen=True)
@@ -131,10 +135,12 @@ def resolve(
 
 
 def fetch_page(url: str, cookie: str) -> str:
-    """Live default: the download page, read as the logged-in fan."""
+    """Live default: the download page, or its statdownload check, read as
+    the logged-in fan."""
+    timeout = STAT_TIMEOUT if "/statdownload/" in url else PAGE_TIMEOUT
     try:
         response = requests.get(
-            url, headers={"User-Agent": USER_AGENT, "Cookie": cookie}, timeout=30
+            url, headers={"User-Agent": USER_AGENT, "Cookie": cookie}, timeout=timeout
         )
     except requests.RequestException as exc:
         # The URL is signed; name the page without it.
