@@ -11,7 +11,7 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-from musictrack.match import Match
+from musictrack.match import PARTIAL, Match
 from musictrack.models import AlbumRef
 
 if TYPE_CHECKING:
@@ -23,6 +23,10 @@ Dismissed = dict[tuple[str, str], str]
 WANTS_TITLE = "wants you already have"
 POSSIBLE_TITLE = "worth a look: not a certain match, tier says why"
 BACKLOG_TITLE = "bought, not found in the library (check before importing)"
+PARTIAL_TITLE = "bought, but the library is missing tracks"
+
+# A partial can lack dozens of tracks (36 - Ablyss lacks 36 loops).
+MISSING_SHOWN = 5
 
 
 def row_table(
@@ -92,6 +96,12 @@ def row_listing(
         for plex_link in plex_links:
             safe_link = escape(plex_link)
             lines.append(f"  plex: [link={safe_link}]{safe_link}[/link]")
+    if match.verdict == PARTIAL:
+        lines.append(f"  beets holds {match.held} of {match.listed} tracks")
+        if match.missing:
+            shown = ", ".join(escape(title) for title in match.missing[:MISSING_SHOWN])
+            more = len(match.missing) - MISSING_SHOWN
+            lines.append(f"  missing: {shown}{f' and {more} more' if more > 0 else ''}")
     if show_tier:
         lines.append(f"  tier: {escape(match.tier)}")
     if candidate.url:

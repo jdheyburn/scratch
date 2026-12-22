@@ -105,7 +105,15 @@ class FakeDismissals:
 
 
 def _static_walk(
-    dismissals, deleters, title, rows, show_library, show_tier=False, plex=None, queue=None
+    dismissals,
+    deleters,
+    title,
+    rows,
+    show_library,
+    show_tier=False,
+    plex=None,
+    queue=None,
+    keep=None,
 ):
     """A `walk` stand-in for tests that aren't about walking: prints the same
     rows as a plain table instead of prompting, so the CLI stays runnable
