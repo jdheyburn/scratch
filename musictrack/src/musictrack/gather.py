@@ -64,6 +64,13 @@ def keys_for(show_wants: bool, show_backlog: bool) -> tuple[str, ...]:
     return tuple(dict.fromkeys(wanted))
 
 
+def forget_library() -> None:
+    """Make the next run read beets live rather than offer what was just imported."""
+    cache = SourceCache()
+    for key in BEETS:
+        cache.forget(key)
+
+
 def keys_to_refresh(name: str | None) -> frozenset[str]:
     """The storage keys a `--refresh` value covers."""
     if name is None:

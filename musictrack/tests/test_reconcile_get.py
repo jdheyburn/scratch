@@ -248,3 +248,15 @@ def test_each_link_is_fetched_just_before_its_download():
         stat,
         "download 2",
     ]
+
+
+def test_a_queued_partial_is_told_to_replace_the_old_album(capsys):
+    """The download is the whole current release, so beets' Remove old is the
+    answer; Merge would keep two copies of every track already held."""
+    fakes = Fakes(confirm_answer=False)
+    get_albums([row("1"), row("2")], fakes.deps(), replacing=frozenset({"2"}))
+    lines = capsys.readouterr().out.splitlines()
+    [partial] = [line for line in lines if "Artist 2" in line]
+    [absent] = [line for line in lines if "Artist 1" in line]
+    assert "choose R" in partial
+    assert "choose R" not in absent
