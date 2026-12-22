@@ -1,5 +1,6 @@
 """A copy of what each source last said."""
 
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -10,7 +11,12 @@ from musictrack.models import AlbumRef
 
 def ref(artist="Theo Parrish", album="Parallel Dimensions", source="bandcamp-wishlist", **kw):
     return AlbumRef(
-        source=source, artist=artist, album=album, ref=kw.get("ref", "1"), url=kw.get("url", "")
+        source=source,
+        artist=artist,
+        album=album,
+        ref=kw.get("ref", "1"),
+        url=kw.get("url", ""),
+        group=kw.get("group", ""),
     )
 
 
@@ -170,3 +176,35 @@ def test_forgetting_a_source_makes_the_next_run_read_it_again(tmp_path):
     assert not cache.has("beets")
     assert cache.read("beets") == []
     assert cache.has("spotify")
+
+
+def test_a_row_keeps_its_group(tmp_path):
+    cache = SourceCache(tmp_path / "db.sqlite")
+    cache.write("beets", [ref(source="beets", group="1521")])
+    assert cache.read("beets")[0].group == "1521"
+
+
+OLD_SCHEMA = (
+    "CREATE TABLE cache_run (source TEXT PRIMARY KEY, fetched TEXT NOT NULL, "
+    "refs INTEGER NOT NULL)",
+    "CREATE TABLE cached_ref (source TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, "
+    "ref TEXT NOT NULL, url TEXT NOT NULL DEFAULT '')",
+)
+
+
+def test_a_cache_from_before_groups_reads_beets_again(tmp_path):
+    """Its beets rows have no album ids, so every album would hold no tracks."""
+    path = tmp_path / "db.sqlite"
+    with sqlite3.connect(path) as db:
+        for statement in OLD_SCHEMA:
+            db.execute(statement)
+        for source in ("beets", "beets-track", "spotify"):
+            db.execute(
+                "INSERT INTO cache_run VALUES (?, '2026-12-01T00:00:00+00:00', 1)", (source,)
+            )
+            db.execute("INSERT INTO cached_ref VALUES (?, 'a', 'b', '', '')", (source,))
+    cache = SourceCache(path)
+    assert not cache.has("beets")
+    assert not cache.has("beets-track")
+    assert cache.has("spotify")
+    assert cache.read("spotify")[0].group == ""

@@ -28,6 +28,9 @@ class AlbumRef:
     `album` holds whatever that source calls the release. For a beets track it
     is the track title, because a single-track purchase imports as a singleton
     with no album at all, and the track title is the only name it has.
+
+    `group` is the album a row belongs to: beets' album id on a beets album or
+    track, and the purchase's item id on a Bandcamp tracklist row.
     """
 
     source: str
@@ -35,3 +38,4 @@ class AlbumRef:
     album: str
     ref: str
     url: str = ""
+    group: str = ""
