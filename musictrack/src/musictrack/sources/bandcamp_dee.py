@@ -1,4 +1,5 @@
-"""Bandcamp downloads on dee: fetch, unzip, list what's waiting, delete.
+"""Bandcamp downloads on dee: fetch an album's zip or a track's FLAC, list
+what's waiting, delete.
 
 Every snippet runs in dee's login shell, zsh, so none uses a bare glob (an
 error there when nothing matches) and every path is quoted. The signed URL
@@ -19,6 +20,8 @@ from musictrack.sources.dee import run_streaming
 
 PENDING = "/mnt/nfs/media/pending/bandcamp"
 MARKER = ".import-started"
+# A track purchase's folder holds this, so the import knows it's a singleton.
+SINGLETON = ".singleton"
 
 
 def destination(artist: str, album: str, ref: str) -> str:
@@ -57,15 +60,37 @@ def download_script(dest: str, directory: str = PENDING) -> str:
     )
 
 
+def track_script(dest: str, directory: str = PENDING) -> str:
+    """Fetch a track's bare FLAC into `<dest>/<dest>.flac` and mark the folder
+    as a singleton. Any failure removes the folder."""
+    return "\n".join(
+        [
+            "set -e",
+            f"mkdir -p {shlex.quote(directory)}",
+            f"cd {shlex.quote(directory)}",
+            f"dest={shlex.quote(dest)}",
+            'rm -rf -- "$dest"',
+            "trap 'st=$?; [ $st -eq 0 ] || rm -rf -- \"$dest\"' EXIT",
+            'mkdir -p -- "$dest"',
+            'curl -fL --retry 3 --progress-bar -o "$dest/$dest.flac.part" -K -',
+            '[ "$(head -c 4 "$dest/$dest.flac.part")" = fLaC ]'
+            ' || { echo "not a FLAC" >&2; exit 1; }',
+            'mv -- "$dest/$dest.flac.part" "$dest/$dest.flac"',
+            f': > "$dest/{SINGLETON}"',
+        ]
+    )
+
+
 def download(
     item: Download,
     run: Callable[[str, str], object] = run_streaming,
     directory: str = PENDING,
 ) -> str:
-    """Download and unzip one album on dee, returning its folder name."""
+    """Download one purchase on dee, returning its folder name."""
     dest = destination(item.artist, item.album, item.ref)
+    script = track_script if item.track else download_script
     try:
-        run(download_script(dest, directory), curl_config(item.url))
+        run(script(dest, directory), curl_config(item.url))
     except RemoteError as problem:
         raise DownloadError(str(problem)) from None
     return dest
