@@ -25,7 +25,7 @@ def runner(output):
 
 
 def test_albums_are_parsed_into_refs():
-    run = runner("Theo Parrish@@Parallel Dimensions@@@@\nzakè@@Lapis@@@@\n")
+    run = runner("Theo Parrish@@Parallel Dimensions@@@@@@1\nzakè@@Lapis@@@@@@2\n")
     refs = album_refs(run)
     assert [(r.artist, r.album) for r in refs] == [
         ("Theo Parrish", "Parallel Dimensions"),
@@ -37,19 +37,19 @@ def test_albums_are_parsed_into_refs():
 def test_a_title_containing_a_pipe_survives():
     """The library holds 'Two Hands | One Engine'. A pipe delimiter would split
     that row in the wrong place and silently invent an album."""
-    refs = album_refs(runner("Two Hands | One Engine@@Hecla@@@@\n"))
+    refs = album_refs(runner("Two Hands | One Engine@@Hecla@@@@@@3\n"))
     assert [(r.artist, r.album) for r in refs] == [("Two Hands | One Engine", "Hecla")]
 
 
 def test_a_singleton_track_with_no_album_still_becomes_a_ref():
     """21 of 27 Bandcamp track purchases are singletons with an empty album."""
-    refs = track_refs(runner("Zorrovian@@BIOS@@@@\n"))
+    refs = track_refs(runner("Zorrovian@@BIOS@@@@@@\n"))
     assert [(r.artist, r.album) for r in refs] == [("Zorrovian", "BIOS")]
     assert refs[0].source == "beets-track"
 
 
 def test_blank_and_malformed_lines_are_skipped():
-    refs = album_refs(runner("\nArtist@@Album@@@@\ngarbage-with-no-delimiter\n"))
+    refs = album_refs(runner("\nArtist@@Album@@@@@@4\ngarbage-with-no-delimiter\n"))
     assert len(refs) == 1
 
 
@@ -73,8 +73,8 @@ def test_albums_carry_their_bandcamp_id_and_address():
     stores the album's page as `mb_albumid`. Either outlives a rename."""
     run = runner(
         "1-800 Techno@@For Several Eternals@@1845291423"
-        "@@https://realdjcity.bandcamp.com/album/for-several-eternals\n"
-        "Skee Mask@@Pool@@@@b0885c45-038f-40a7-8744-bd9e992df3a8\n"
+        "@@https://realdjcity.bandcamp.com/album/for-several-eternals@@2159\n"
+        "Skee Mask@@Pool@@@@b0885c45-038f-40a7-8744-bd9e992df3a8@@5\n"
     )
     refs = album_refs(run)
     assert [(r.ref, r.url) for r in refs] == [
@@ -86,7 +86,22 @@ def test_albums_carry_their_bandcamp_id_and_address():
 
 
 def test_tracks_carry_their_bandcamp_id_and_address():
-    run = runner("Zorrovian@@BIOS@@77@@https://zorrovian.bandcamp.com/track/bios\n")
+    run = runner("Zorrovian@@BIOS@@77@@https://zorrovian.bandcamp.com/track/bios@@\n")
     [ref] = track_refs(run)
     assert (ref.ref, ref.url) == ("77", "https://zorrovian.bandcamp.com/track/bios")
     assert "$mb_trackid" in run.script
+
+
+def test_an_album_carries_its_beets_id():
+    refs = album_refs(
+        runner("Road Hog@@More Spares@@@@https://roadhog.bandcamp.com/album/more-spares@@1521\n")
+    )
+    assert refs[0].group == "1521"
+
+
+def test_a_track_carries_its_album_id_and_a_singleton_none():
+    """beets prints a singleton's `$album_id` as nothing."""
+    run = runner("Road Hog@@Cylinder@@@@@@1521\nGirl Unit@@Wut@@@@@@\n")
+    refs = track_refs(run)
+    assert [r.group for r in refs] == ["1521", ""]
+    assert "$album_id" in run.script

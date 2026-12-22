@@ -15,12 +15,12 @@ from dataclasses import dataclass, field
 import typer
 from musiclib.errors import RemoteError
 from musiclib.remote import run_remote
+from rich.markup import escape
 
-from musictrack.cache import SourceCache
 from musictrack.config import load_bandcamp_cookie
 from musictrack.console import console
 from musictrack.errors import DownloadError, MissingToken, SourceError
-from musictrack.gather import BEETS
+from musictrack.gather import forget_library
 from musictrack.models import AlbumRef
 from musictrack.sources.bandcamp import BandcampClient
 from musictrack.sources.bandcamp_dee import delete_script, download, pending
@@ -31,13 +31,6 @@ from musictrack.sources.dee import run_interactive
 from musictrack.sources.plex_rescan import rescan
 
 PIPELINE_ERRORS = (SourceError, RemoteError, MissingToken)
-
-
-def forget_library() -> None:
-    """Make the next run read beets live rather than offer what was just imported."""
-    cache = SourceCache()
-    for key in BEETS:
-        cache.forget(key)
 
 
 # ssh's own failure: the session never ran, so no import happened.
@@ -95,13 +88,20 @@ class GetSummary:
     rescanned: list[str] = field(default_factory=list)
 
 
-def get_albums(queued: Sequence[AlbumRef], deps: GetDeps) -> GetSummary | None:
-    """Download, import and tidy up everything the walk queued, on one yes."""
+def get_albums(
+    queued: Sequence[AlbumRef], deps: GetDeps, replacing: frozenset[str] = frozenset()
+) -> GetSummary | None:
+    """Download, import and tidy up everything the walk queued, on one yes.
+    `replacing` names the queued partials: each zip is the whole current
+    release, so beets' Remove old replaces the album, where Merge would keep
+    two of every track."""
     if not queued:
         return None
     console.print(f"[bold]{len(queued)} album(s) queued[/]")
     for row in queued:
-        console.print(f"  {row.artist} - {row.album}")
+        note = " (replaces a partial album: choose R at beets' duplicate prompt)"
+        note = note if row.ref in replacing else ""
+        console.print(f"  {escape(row.artist)} - {escape(row.album)}{note}")
     if not deps.confirm(f"Download and import {len(queued)} album(s)?"):
         return None
     summary = GetSummary()
@@ -183,10 +183,14 @@ def _guarded(step: Callable[[], GetSummary | None]) -> None:
         print_summary(summary)
 
 
-def run_backlog(deps: GetDeps, walk_backlog: Callable[[list[AlbumRef]], None]) -> None:
+def run_backlog(
+    deps: GetDeps,
+    walk_backlog: Callable[[list[AlbumRef]], None],
+    replacing: frozenset[str] = frozenset(),
+) -> None:
     """Leftovers first, then the walk, then whatever it queued."""
     _guarded(lambda: offer_leftovers(deps))
     queued: list[AlbumRef] = []
     walk_backlog(queued)
     if queued:
-        _guarded(lambda: get_albums(queued, deps))
+        _guarded(lambda: get_albums(queued, deps, replacing))

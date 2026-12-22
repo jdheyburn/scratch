@@ -163,3 +163,26 @@ def test_another_shops_id_never_matches_a_bandcamp_id():
 def test_a_musicbrainz_id_is_not_an_address():
     library = LibraryIndex(albums=[AlbumRef("beets", "A", "B", "", "")], tracks=[])
     assert library.look_up(AlbumRef("bandcamp-collection", "X", "Y", "", "")).verdict == ABSENT
+
+
+def test_held_lists_an_albums_tracks_by_group():
+    record = AlbumRef(source="beets", artist="Road Hog", album="More Spares", ref="", group="1521")
+    tracks = [
+        AlbumRef(source="beets-track", artist="Road Hog", album=title, ref="", group=group)
+        for title, group in (("Engine Bake", "1521"), ("Cylinder", "1521"), ("Elsewhere", "9"))
+    ]
+    index = LibraryIndex(albums=[record], tracks=tracks)
+    assert index.held(record) == ["Engine Bake", "Cylinder"]
+
+
+def test_an_album_without_a_group_holds_nothing():
+    record = AlbumRef(source="beets", artist="Road Hog", album="More Spares", ref="")
+    track = AlbumRef(source="beets-track", artist="Road Hog", album="Cylinder", ref="")
+    assert LibraryIndex(albums=[record], tracks=[track]).held(record) == []
+
+
+def test_a_matched_track_holds_itself():
+    track = AlbumRef(
+        source="beets-track", artist="Bok Bok", album="Ouais (River Moon Remix)", ref=""
+    )
+    assert LibraryIndex(albums=[], tracks=[track]).held(track) == ["Ouais (River Moon Remix)"]

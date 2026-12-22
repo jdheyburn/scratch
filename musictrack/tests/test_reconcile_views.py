@@ -10,7 +10,7 @@ from musictrack.commands.reconcile_views import (
     row_listing,
     wants_table,
 )
-from musictrack.match import LibraryIndex
+from musictrack.match import PARTIAL, LibraryIndex, Match
 from musictrack.models import AlbumRef
 from musictrack.plexindex import PlexIndex
 
@@ -285,3 +285,31 @@ def test_the_bulk_table_is_unlinked_without_plex():
     console = Console(width=200, record=True, force_terminal=True)
     console.print(wants_table(report.owned))
     assert "plex.example" not in console.export_text(styles=True)
+
+
+# --- a partial row: what beets holds, and what it lacks ----------------------
+
+
+def partial(missing, held=8, listed=16):
+    record = album("Slow Dancing Society", "The Sound of Lights When Dim")
+    candidate = want("Slow Dancing Society", "The Sound of Lights When Dim [20th]")
+    return candidate, Match(PARTIAL, record, "album-loose", held, listed, tuple(missing))
+
+
+def test_a_partial_row_says_how_many_tracks_beets_holds():
+    candidate, match = partial(["Radiance"])
+    rendered = render(row_listing(candidate, match, show_library=True))
+    assert "beets holds 8 of 16 tracks" in rendered
+
+
+def test_a_partial_row_names_missing_tracks_literally():
+    candidate, match = partial(["Radiance [awakened souls rework]"])
+    rendered = render(row_listing(candidate, match, show_library=True))
+    assert "missing: Radiance [awakened souls rework]" in rendered
+
+
+def test_a_long_missing_list_is_cut_short():
+    candidate, match = partial([f"Loop {n}" for n in range(1, 37)], held=21, listed=57)
+    rendered = render(row_listing(candidate, match, show_library=True))
+    assert "Loop 5 and 31 more" in rendered
+    assert "Loop 6" not in rendered

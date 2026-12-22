@@ -10,11 +10,12 @@ from musictrack.cache import SourceCache
 from musictrack.cli import app
 from musictrack.commands.reconcile import classify
 from musictrack.commands.reconcile_get import GetDeps
-from musictrack.commands.reconcile_views import row_table
+from musictrack.commands.reconcile_views import BACKLOG_TITLE, PARTIAL_TITLE, row_table
 from musictrack.console import console
 from musictrack.errors import PlexError
 from musictrack.match import LibraryIndex
 from musictrack.models import AlbumRef
+from musictrack.store import Keeps
 
 
 @pytest.fixture(autouse=True)
@@ -105,7 +106,15 @@ class FakeDismissals:
 
 
 def _static_walk(
-    dismissals, deleters, title, rows, show_library, show_tier=False, plex=None, queue=None
+    dismissals,
+    deleters,
+    title,
+    rows,
+    show_library,
+    show_tier=False,
+    plex=None,
+    queue=None,
+    keep=None,
 ):
     """A `walk` stand-in for tests that aren't about walking: prints the same
     rows as a plain table instead of prompting, so the CLI stays runnable
@@ -117,9 +126,10 @@ class RecordingBandcamp:
     """Stands in for `BandcampClient`: records which reads happened, answers
     canned lists, touches no network."""
 
-    def __init__(self, url=""):
+    def __init__(self, url="", tracks=None):
         self.calls: list[str] = []
         self._url = url
+        self._tracks = tracks or []
 
     def wishlist(self):
         self.calls.append("wishlist")
@@ -128,6 +138,10 @@ class RecordingBandcamp:
     def collection(self):
         self.calls.append("collection")
         return [want("Lucy Gooch", "Rushing", ref="2", source="bandcamp-collection")]
+
+    def tracks(self):
+        self.calls.append("tracks")
+        return list(self._tracks)
 
 
 def run(monkeypatch, tmp_path, *args, dismissed=None, raindrop_wants=None):
@@ -150,6 +164,7 @@ def run(monkeypatch, tmp_path, *args, dismissed=None, raindrop_wants=None):
         gather_module, "raindrop_to_listen", lambda client: list(raindrop_wants or [])
     )
     monkeypatch.setattr(reconcile_module, "Dismissals", lambda: FakeDismissals(dismissed))
+    monkeypatch.setattr(reconcile_module, "Keeps", lambda: Keeps(tmp_path / "db.sqlite"))
     monkeypatch.setattr(
         reconcile_module, "SourceCache", lambda: SourceCache(tmp_path / "db.sqlite")
     )
@@ -160,7 +175,7 @@ def run(monkeypatch, tmp_path, *args, dismissed=None, raindrop_wants=None):
 
 def test_backlog_only_run_does_not_read_the_wishlist(monkeypatch, tmp_path):
     _, client = run(monkeypatch, tmp_path, "--backlog")
-    assert client.calls == ["collection"]
+    assert client.calls == ["collection", "tracks"]
 
 
 def test_wants_only_run_does_not_read_the_collection(monkeypatch, tmp_path):
@@ -170,7 +185,7 @@ def test_wants_only_run_does_not_read_the_collection(monkeypatch, tmp_path):
 
 def test_a_default_run_reads_both(monkeypatch, tmp_path):
     _, client = run(monkeypatch, tmp_path)
-    assert set(client.calls) == {"wishlist", "collection"}
+    assert set(client.calls) == {"wishlist", "collection", "tracks"}
 
 
 def test_a_raindrop_bookmark_is_included_in_the_wants_report(monkeypatch, tmp_path):
@@ -276,7 +291,7 @@ def test_the_backlog_table_carries_a_summary_line_of_the_other_two_buckets(monke
     ended up; a line under it does, without adding a fourth table."""
     result, _ = run(monkeypatch, tmp_path, "--backlog")
     assert result.exit_code == 0
-    assert "0 owned, 0 worth a look" in result.stdout
+    assert "0 owned, 0 partial, 0 kept as they are, 0 worth a look" in result.stdout
 
 
 # --- the cache: what a second run costs ------------------------------------
@@ -305,16 +320,16 @@ def test_refresh_beets_refetches_the_library_and_no_web_source(monkeypatch, tmp_
     assert client.calls == []
 
 
-def test_refresh_bandcamp_refetches_both_lists(monkeypatch, tmp_path):
+def test_refresh_bandcamp_refetches_every_bandcamp_read(monkeypatch, tmp_path):
     run(monkeypatch, tmp_path)
     _, client = run(monkeypatch, tmp_path, "--refresh", "bandcamp")
-    assert set(client.calls) == {"wishlist", "collection"}
+    assert set(client.calls) == {"wishlist", "collection", "tracks"}
 
 
 def test_refresh_all_on_a_backlog_run_does_not_reach_the_wishlist(monkeypatch, tmp_path):
     run(monkeypatch, tmp_path)
     _, client = run(monkeypatch, tmp_path, "--backlog", "--refresh", "all")
-    assert client.calls == ["collection"]
+    assert client.calls == ["collection", "tracks"]
 
 
 def test_an_unknown_refresh_name_is_a_message_not_a_traceback(monkeypatch, tmp_path):
@@ -449,16 +464,18 @@ def _run_walking(
     spotify_remove=None,
     bandcamp_url="",
     input=None,
+    tracklists=None,
+    library_albums=None,
+    library_tracks=None,
 ):
     """Like `run`, but leaves the real `walk` in place so a test can drive
     its prompts with `input`."""
-    client = RecordingBandcamp(url=bandcamp_url)
+    client = RecordingBandcamp(url=bandcamp_url, tracks=tracklists)
     monkeypatch.setattr(gather_module, "load_bandcamp_cookie", lambda: "cookie")
     monkeypatch.setattr(gather_module, "BandcampClient", lambda cookie: client)
-    monkeypatch.setattr(
-        gather_module.beets, "album_refs", lambda: [album("Theo Parrish", "Parallel Dimensions")]
-    )
-    monkeypatch.setattr(gather_module.beets, "track_refs", lambda: [])
+    albums = library_albums or [album("Theo Parrish", "Parallel Dimensions")]
+    monkeypatch.setattr(gather_module.beets, "album_refs", lambda: albums)
+    monkeypatch.setattr(gather_module.beets, "track_refs", lambda: list(library_tracks or []))
     monkeypatch.setattr(gather_module, "spotify_client", lambda: object())
     monkeypatch.setattr(gather_module, "to_listen", lambda *a, **k: list(spotify_wants or []))
     monkeypatch.setattr(gather_module, "load_token", lambda: "token")
@@ -467,6 +484,7 @@ def _run_walking(
     )
     dismissals = FakeDismissals(dismissed)
     monkeypatch.setattr(reconcile_module, "Dismissals", lambda: dismissals)
+    monkeypatch.setattr(reconcile_module, "Keeps", lambda: Keeps(tmp_path / "db.sqlite"))
     monkeypatch.setattr(
         reconcile_module, "SourceCache", lambda: SourceCache(tmp_path / "db.sqlite")
     )
@@ -735,7 +753,8 @@ def test_a_backlog_run_never_reads_plex(monkeypatch, tmp_path):
 
 
 def test_backlog_walk_gets_a_queue_wants_walk_does_not(monkeypatch, tmp_path):
-    """`G` is for purchases only: the wants walks never get a queue."""
+    """`G` is for purchases only: the absent and partial walks get a queue,
+    the wants walks never do."""
     seen = []
 
     def recording_walk(dismissals, deleters, title, rows, show_library, **kwargs):
@@ -746,5 +765,38 @@ def test_backlog_walk_gets_a_queue_wants_walk_does_not(monkeypatch, tmp_path):
     result = CliRunner().invoke(app, ["reconcile"], env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
     queues = {title: queue for title, queue in seen}
-    assert queues[reconcile_module.BACKLOG_TITLE] == []
-    assert all(q is None for t, q in queues.items() if t != reconcile_module.BACKLOG_TITLE)
+    purchases = (BACKLOG_TITLE, PARTIAL_TITLE)
+    assert [queues[title] for title in purchases] == [[], []]
+    assert all(q is None for t, q in queues.items() if t not in purchases)
+
+
+def test_a_partial_purchase_is_walked_and_can_be_kept(monkeypatch, tmp_path):
+    """Lucy Gooch - Rushing is in beets with one of the two tracks Bandcamp
+    now lists."""
+    record = AlbumRef(source="beets", artist="Lucy Gooch", album="Rushing", ref="", group="5")
+    held = AlbumRef(source="beets-track", artist="Lucy Gooch", album="Rushing", ref="", group="5")
+    listed = [
+        AlbumRef(source="bandcamp-tracks", artist="Lucy Gooch", album=title, ref="2", group="2")
+        for title in ("Rushing", "Ecstasy")
+    ]
+    result, _ = _run_walking(
+        monkeypatch,
+        tmp_path,
+        "--backlog",
+        input="k\n",
+        tracklists=listed,
+        library_albums=[record],
+        library_tracks=[held],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert "beets holds 1 of 2 tracks" in result.stdout
+    assert "missing: Ecstasy" in result.stdout
+    assert Keeps(tmp_path / "db.sqlite").counts() == {("bandcamp-collection", "2"): 2}
+
+
+def test_the_backlog_hint_does_not_call_absent_rows_naming_differences(monkeypatch, tmp_path):
+    """An absent row is now one no id, name or tracklist found, and a wrong
+    name match judged a different release lands there too."""
+    result, _ = run(monkeypatch, tmp_path, "--backlog")
+    assert "naming difference" not in result.stdout
+    assert "not found by Bandcamp id, page address, title or tracklist" in result.stdout

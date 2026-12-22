@@ -20,6 +20,7 @@ EVERY_KEY = {
     "beets-track",
     "bandcamp-wishlist",
     "bandcamp-collection",
+    "bandcamp-tracks",
     "spotify",
     "raindrop",
 }
@@ -45,7 +46,7 @@ def test_a_backlog_run_does_not_need_spotify_or_the_wishlist():
     assert "spotify" not in keys
     assert "bandcamp-wishlist" not in keys
     assert "raindrop" not in keys
-    assert {"beets", "beets-track", "bandcamp-collection"} == set(keys)
+    assert {"beets", "beets-track", "bandcamp-collection", "bandcamp-tracks"} == set(keys)
 
 
 def test_the_library_is_needed_by_both_and_listed_once():
@@ -69,8 +70,12 @@ def test_refreshing_beets_covers_both_dumps():
     assert keys_to_refresh("beets") == {"beets", "beets-track"}
 
 
-def test_refreshing_bandcamp_covers_both_lists():
-    assert keys_to_refresh("bandcamp") == {"bandcamp-wishlist", "bandcamp-collection"}
+def test_refreshing_bandcamp_covers_every_bandcamp_read():
+    assert keys_to_refresh("bandcamp") == {
+        "bandcamp-wishlist",
+        "bandcamp-collection",
+        "bandcamp-tracks",
+    }
 
 
 def test_refreshing_spotify_covers_only_spotify():

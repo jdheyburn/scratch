@@ -26,13 +26,11 @@ from datetime import UTC, datetime
 import typer
 
 from musictrack.cache import SourceCache
-from musictrack.commands.reconcile_get import GetDeps, run_backlog
+from musictrack.commands.reconcile_backlog import backlog_report
 from musictrack.commands.reconcile_views import (
-    BACKLOG_TITLE,
     POSSIBLE_TITLE,
     WANTS_TITLE,
     Row,
-    backlog_table,
     possible_table,
     wants_table,
 )
@@ -58,7 +56,7 @@ from musictrack.gather import (
 from musictrack.match import ABSENT, OWNED, LibraryIndex
 from musictrack.models import AlbumRef
 from musictrack.plexindex import PlexIndex, load_plex
-from musictrack.store import DB_PATH, Dismissals
+from musictrack.store import DB_PATH, Dismissals, Keeps
 
 
 @dataclass
@@ -112,6 +110,7 @@ def reconcile(
 
     try:
         store = Dismissals()
+        keeps = Keeps()
         dismissed = store.hidden()
         # Hiding and marking are opposites of the same lookup: the default run
         # filters candidates out before they are classified, --include-dismissed
@@ -176,18 +175,13 @@ def reconcile(
     if show_backlog:
         report = classify(collection, index, hide)
         console.print(f"[dim]{len(collection)} purchases read[/]")
-        if include_dismissed:
-            console.print(backlog_table(report.absent, mark))
-        else:
-            absent = report.absent
-            run_backlog(
-                GetDeps.live(),
-                lambda queue: walk(
-                    store, deleters, BACKLOG_TITLE, absent, show_library=False, queue=queue
-                ),
-            )
-        console.print(
-            "[dim]a row here means no title matched, which is usually a naming "
-            "difference rather than a missing record[/]"
+        backlog_report(
+            [*report.owned, *report.possible, *report.absent],
+            gathered.rows.get("bandcamp-tracks", []),
+            index,
+            keeps,
+            mark,
+            lambda title, rows, show_library, queue, keep: walk(
+                store, deleters, title, rows, show_library, queue=queue, keep=keep
+            ),
         )
-        console.print(f"[dim]{len(report.owned)} owned, {len(report.possible)} worth a look[/]")

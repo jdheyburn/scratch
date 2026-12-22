@@ -1,9 +1,10 @@
 """Where a run's rows come from.
 
 Two vocabularies meet here. Rows are stored under the `AlbumRef.source` value
-that produced them, eight of those. The user names sources the way they go
-stale, five of those: both beets dumps come from one SSH session, both
-Bandcamp lists from one authenticated client, Plex is gathered separately.
+that produced them, nine of those. The user names sources the way they go
+stale, five of those: both beets dumps come from one SSH session, the
+Bandcamp lists and tracklists from one authenticated client, Plex is gathered
+separately.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from musictrack.sources.spotify import spotify_client, to_listen
 ALL = "all"
 
 BEETS = ("beets", "beets-track")
-BANDCAMP = ("bandcamp-wishlist", "bandcamp-collection")
+BANDCAMP = ("bandcamp-wishlist", "bandcamp-collection", "bandcamp-tracks")
 SPOTIFY = ("spotify",)
 RAINDROP = ("raindrop",)
 PLEX = ("plex-album", "plex-track")
@@ -42,7 +43,7 @@ REFRESH_NAMES: dict[str, tuple[str, ...]] = {
 }
 
 WANTS_KEYS = (*BEETS, "bandcamp-wishlist", "spotify", "raindrop")
-BACKLOG_KEYS = (*BEETS, "bandcamp-collection")
+BACKLOG_KEYS = (*BEETS, "bandcamp-collection", "bandcamp-tracks")
 
 
 class UnknownSource(Exception):
@@ -61,6 +62,13 @@ def keys_for(show_wants: bool, show_backlog: bool) -> tuple[str, ...]:
     if show_backlog:
         wanted.extend(BACKLOG_KEYS)
     return tuple(dict.fromkeys(wanted))
+
+
+def forget_library() -> None:
+    """Make the next run read beets live rather than offer what was just imported."""
+    cache = SourceCache()
+    for key in BEETS:
+        cache.forget(key)
 
 
 def keys_to_refresh(name: str | None) -> frozenset[str]:
@@ -124,6 +132,7 @@ class Fetchers:
             "beets-track": beets.track_refs,
             "bandcamp-wishlist": lambda: self._client().wishlist(),
             "bandcamp-collection": lambda: self._client().collection(),
+            "bandcamp-tracks": lambda: self._client().tracks(),
             "spotify": lambda: to_listen(spotify_client()),
             "raindrop": lambda: raindrop_to_listen(self._raindrop()),
             "plex-album": plex.album_refs,

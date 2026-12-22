@@ -36,11 +36,17 @@ SCHEMA = (
       artist TEXT NOT NULL,
       album  TEXT NOT NULL,
       ref    TEXT NOT NULL,
-      url    TEXT NOT NULL DEFAULT ''
+      url    TEXT NOT NULL DEFAULT '',
+      grp    TEXT NOT NULL DEFAULT ''
     )
     """,
     "CREATE INDEX IF NOT EXISTS cached_ref_source ON cached_ref (source)",
 )
+
+# The sources whose rows carry a group. A copy written before `grp` existed
+# has none, so it is dropped and read again. (gather.BEETS, which would be an
+# import cycle.)
+GROUPED = ("beets", "beets-track")
 
 # A display threshold, not an expiry. Nothing changes about what the tool reads
 # at eight days; the header gets louder and the decision stays with the user.
@@ -82,6 +88,12 @@ class SourceCache:
         with sqlite3.connect(self._path) as db:
             for statement in SCHEMA:
                 db.execute(statement)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(cached_ref)")}
+            if "grp" not in columns:
+                db.execute("ALTER TABLE cached_ref ADD COLUMN grp TEXT NOT NULL DEFAULT ''")
+                for source in GROUPED:
+                    db.execute("DELETE FROM cached_ref WHERE source = ?", (source,))
+                    db.execute("DELETE FROM cache_run WHERE source = ?", (source,))
 
     def fetched_at(self, source: str) -> datetime | None:
         """When this source was last read, or nothing if it never has been."""
@@ -97,12 +109,13 @@ class SourceCache:
         """Every row stored for this source, in the order it was written."""
         with sqlite3.connect(self._path) as db:
             rows = db.execute(
-                "SELECT artist, album, ref, url FROM cached_ref WHERE source = ? ORDER BY rowid",
+                "SELECT artist, album, ref, url, grp FROM cached_ref "
+                "WHERE source = ? ORDER BY rowid",
                 (source,),
             ).fetchall()
         return [
-            AlbumRef(source=source, artist=artist, album=album, ref=ref, url=url)
-            for artist, album, ref, url in rows
+            AlbumRef(source=source, artist=artist, album=album, ref=ref, url=url, group=grp)
+            for artist, album, ref, url, grp in rows
         ]
 
     def forget(self, source: str) -> None:
@@ -122,8 +135,9 @@ class SourceCache:
         with sqlite3.connect(self._path) as db:
             db.execute("DELETE FROM cached_ref WHERE source = ?", (source,))
             db.executemany(
-                "INSERT INTO cached_ref (source, artist, album, ref, url) VALUES (?, ?, ?, ?, ?)",
-                [(source, r.artist, r.album, r.ref, r.url) for r in refs],
+                "INSERT INTO cached_ref (source, artist, album, ref, url, grp) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(source, r.artist, r.album, r.ref, r.url, r.group) for r in refs],
             )
             db.execute(
                 "INSERT INTO cache_run (source, fetched, refs) VALUES (?, ?, ?) "

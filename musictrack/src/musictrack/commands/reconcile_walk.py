@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 SKIP = "[bold cyan]S[/bold cyan]kip"
 DISMISS = "[bold cyan]D[/bold cyan]ismiss"
 GET = "[bold cyan]G[/bold cyan]et"
+KEEP = "[bold cyan]K[/bold cyan]eep what I have"
 DELETE_ERRORS = (MissingToken, RaindropError, SpotifyError)
 
 
@@ -142,8 +143,10 @@ def walk(
     show_tier: bool = False,
     plex: PlexIndex | None = None,
     queue: list[AlbumRef] | None = None,
+    keep: Callable[[AlbumRef], None] | None = None,
 ) -> None:
-    """With a `queue`, each row also offers (G)et, which queues it for download."""
+    """With a `queue`, each row also offers (G)et, which queues it for download.
+    With `keep`, (K)eep hands the row to it, for a partial kept as it is."""
     if not rows:
         return
     console.print(f"[bold underline]{title}[/bold underline]")
@@ -154,6 +157,8 @@ def walk(
         prompt, letters = f"{SKIP}, {DISMISS}", "sd"
         if queue is not None:
             prompt, letters = f"{prompt}, {GET}", letters + "g"
+        if keep is not None:
+            prompt, letters = f"{prompt}, {KEEP}", letters + "k"
         if deleter is not None:
             prompt += f", [bold cyan](X)[/bold cyan] delete {deleter.prompt_label}"
             letters += "x"
@@ -162,6 +167,10 @@ def walk(
             assert queue is not None
             queue.append(candidate)
             console.print("[green]queued[/]")
+        elif choice == "k":
+            assert keep is not None
+            keep(candidate)
+            console.print("[green]kept until Bandcamp's tracklist changes[/]")
         elif choice == "d":
             reason = typer.prompt("reason", default="", show_default=False)
             dismissals.add(candidate.source, candidate.ref, reason)

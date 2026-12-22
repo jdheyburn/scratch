@@ -38,6 +38,7 @@ def item(
     sale_item_type="c",
     sale_item_id=None,
     tralbum_type="a",
+    tralbum_id=None,
     download_available=True,
     has_digital_download=None,
     is_preorder=False,
@@ -52,18 +53,35 @@ def item(
         "sale_item_type": sale_item_type,
         "sale_item_id": item_id + 1 if sale_item_id is None else sale_item_id,
         "tralbum_type": tralbum_type,
+        "tralbum_id": item_id if tralbum_id is None else tralbum_id,
         "download_available": download_available,
         "has_digital_download": has_digital_download,
         "is_preorder": is_preorder,
     }
 
 
-def page(items, more=True, last=None, redownload_urls=None):
+def page(items, more=True, last=None, redownload_urls=None, tracklists=None):
     return {
         "items": items,
         "more_available": more,
         "last_token": last or (items[-1]["token"] if items else None),
         "redownload_urls": redownload_urls or {},
+        "tracklists": tracklists or {},
+    }
+
+
+STREAM = "https://t4.bcbits.com/stream/abc/mp3-128/1?token=SECRET"
+
+
+def entry(number, title, artist="An Artist"):
+    """One tracklist entry, with the fields the live API sends."""
+    return {
+        "id": 900 + number,
+        "title": title,
+        "artist": artist,
+        "track_number": number,
+        "duration": 300.0,
+        "file": {"mp3-v0": STREAM},
     }
 
 
@@ -231,3 +249,48 @@ def test_purchases_merge_links_across_pages():
     )
     found = client(transport).purchases()
     assert [p.download_page for p in found] == [link(1), link(2)]
+
+
+def test_tracks_lists_each_album_purchase_track():
+    """Bandcamp keys a tracklist by type and tralbum id, as in `a41216582`."""
+    tracklists = {"a7": [entry(1, "The Milky Sea"), entry(2, "Gift Song")]}
+    transport = FakeTransport(
+        [summary_body(purchased=1, wishlisted=0), page([item(7)], False, tracklists=tracklists)]
+    )
+    rows = client(transport).tracks()
+    assert [(r.source, r.album, r.ref, r.group) for r in rows] == [
+        ("bandcamp-tracks", "The Milky Sea", "7", "7"),
+        ("bandcamp-tracks", "Gift Song", "7", "7"),
+    ]
+    assert rows[0].artist == "An Artist"
+
+
+def test_a_track_purchase_has_no_tracklist_rows():
+    tracklists = {"t7": [entry(1, "BIOS")]}
+    transport = FakeTransport(
+        [
+            summary_body(purchased=1, wishlisted=0),
+            page([item(7, tralbum_type="t")], False, tracklists=tracklists),
+        ]
+    )
+    assert client(transport).tracks() == []
+
+
+def test_no_stream_url_is_kept():
+    tracklists = {"a7": [entry(1, "The Milky Sea")]}
+    transport = FakeTransport(
+        [summary_body(purchased=1, wishlisted=0), page([item(7)], False, tracklists=tracklists)]
+    )
+    [row] = client(transport).tracks()
+    assert "SECRET" not in repr(row)
+
+
+def test_collection_and_tracks_share_one_paged_read():
+    tracklists = {"a7": [entry(1, "The Milky Sea")]}
+    transport = FakeTransport(
+        [summary_body(purchased=1, wishlisted=0), page([item(7)], False, tracklists=tracklists)]
+    )
+    reader = client(transport)
+    reader.collection()
+    reader.tracks()
+    assert len(transport.calls) == 2

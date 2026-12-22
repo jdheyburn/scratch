@@ -7,9 +7,11 @@ import pytest
 
 from musictrack.errors import BandcampError
 from musictrack.models import AlbumRef
+from musictrack.sources import bandcamp_download
 from musictrack.sources.bandcamp_download import (
     Download,
     Dropped,
+    fetch_page,
     flac_link,
     ready_url,
     resolve,
@@ -153,3 +155,35 @@ def test_resolve_page_failure_drops_only_that_row():
 
 def test_download_repr_hides_url():
     assert "sig" not in repr(Download("6", "A", "B", "1MB", FLAC))
+
+
+class Response:
+    status_code = 200
+    text = "page"
+
+
+def recording_get(monkeypatch):
+    calls = []
+
+    def get(url, headers, timeout):
+        calls.append((url, timeout))
+        return Response()
+
+    monkeypatch.setattr(bandcamp_download.requests, "get", get)
+    return calls
+
+
+def test_the_zip_check_waits_while_bandcamp_builds_the_zip(monkeypatch):
+    """The first statdownload for an album can take longer than 30s to answer,
+    seen twice live as a ReadTimeout; asked again later it took 0.5s."""
+    calls = recording_get(monkeypatch)
+    fetch_page(stat_url("https://popplers5.bandcamp.com/download/album?enc=flac&id=1", "1"), "c")
+    [(_, timeout)] = calls
+    assert timeout == bandcamp_download.STAT_TIMEOUT
+    assert bandcamp_download.STAT_TIMEOUT >= 180
+
+
+def test_a_download_page_keeps_the_short_timeout(monkeypatch):
+    calls = recording_get(monkeypatch)
+    fetch_page("https://bandcamp.com/download?from=collection&payment_id=1&sig=SIG", "c")
+    assert calls == [("https://bandcamp.com/download?from=collection&payment_id=1&sig=SIG", 30)]
