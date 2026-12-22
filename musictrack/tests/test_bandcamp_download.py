@@ -118,17 +118,22 @@ def test_resolve_drops_with_reasons():
         Purchase("5", track=False, downloadable=True, download_page=page_link("5")),
         Purchase("6", track=False, downloadable=True, download_page=page_link("6")),
     ]
-    fetch, fetched = fetching({page_link("5"): "<html>no blob here</html>", page_link("6"): PAGE})
+    fetch, fetched = fetching(
+        {page_link("2"): PAGE, page_link("5"): "<html>no blob here</html>", page_link("6"): PAGE}
+    )
     downloads, dropped = resolve(rows, purchases, fetch)
-    assert downloads == [Download("6", "Artist 6", "Album 6", "472.1MB", READY)]
+    assert downloads == [
+        Download("2", "Artist 2", "Album 2", "472.1MB", READY, track=True),
+        Download("6", "Artist 6", "Album 6", "472.1MB", READY),
+    ]
     assert [(d.ref, d.reason) for d in dropped] == [
         ("1", "not in the live collection"),
-        ("2", "track purchase, fetch by hand"),
         ("3", "no digital download (preorder or merch only)"),
         ("4", "no download page"),
         ("5", "no FLAC on the download page"),
     ]
     assert [url for url in fetched if "/statdownload/" not in url] == [
+        page_link("2"),
         page_link("5"),
         page_link("6"),
     ]
@@ -155,6 +160,13 @@ def test_resolve_page_failure_drops_only_that_row():
 
 def test_download_repr_hides_url():
     assert "sig" not in repr(Download("6", "A", "B", "1MB", FLAC))
+
+
+def test_a_track_download_says_it_is_a_track():
+    track = Download("1", "A", "T", "1MB", FLAC, track=True)
+    assert track.track is True
+    assert "track=True" in repr(track)
+    assert "sig" not in repr(track)
 
 
 class Response:

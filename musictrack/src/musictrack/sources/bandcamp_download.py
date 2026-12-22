@@ -35,13 +35,15 @@ STAT_TIMEOUT = 180
 
 @dataclass(frozen=True)
 class Download:
-    """One album to fetch. `url` is signed, so it stays out of repr."""
+    """One purchase to fetch: an album's zip, or a track's bare FLAC when
+    `track`. `url` is signed, so it stays out of repr."""
 
     ref: str
     artist: str
     album: str
     size_mb: str
     url: str = field(repr=False)
+    track: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,8 +98,6 @@ def _reason(purchase: Purchase | None) -> str | None:
     """Why a row can't be fetched without reading its page, if it can't."""
     if purchase is None:
         return "not in the live collection"
-    if purchase.track:
-        return "track purchase, fetch by hand"
     if not purchase.downloadable:
         return "no digital download (preorder or merch only)"
     if not purchase.download_page:
@@ -127,7 +127,9 @@ def resolve(
             except BandcampError as problem:
                 link, reason = None, f"download page failed: {problem}"
             if link is not None and ready is not None:
-                downloads.append(Download(row.ref, row.artist, row.album, link[1], ready))
+                downloads.append(
+                    Download(row.ref, row.artist, row.album, link[1], ready, purchase.track)
+                )
                 continue
             reason = reason or (NOT_READY if link else "no FLAC on the download page")
         dropped.append(Dropped(row.ref, row.artist, row.album, reason))
