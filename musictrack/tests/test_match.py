@@ -100,3 +100,66 @@ def test_variants_offers_the_label_reading_second():
 
 def test_variants_leaves_a_title_without_a_dash_alone():
     assert variants("Zorrovian", "BIOS") == [("Zorrovian", "BIOS")]
+
+
+def test_a_bandcamp_id_beats_any_renaming():
+    """(G)et stamps `bandcamp_id`; a rename at the beets prompt keeps it."""
+    library = LibraryIndex(
+        albums=[AlbumRef("beets", "Ohm & Kvadrant", "Treasure Of King's Garden", "2443184114")],
+        tracks=[],
+    )
+    bought = AlbumRef(
+        "bandcamp-collection",
+        "Kontakt Records",
+        "Ohm & Kvadrant - Treasure Of King's Garden / Levon Vincent & Deadbeat RMX",
+        "2443184114",
+    )
+    found = library.look_up(bought)
+    assert (found.verdict, found.tier) == (OWNED, "bandcamp-id")
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://pitp.bandcamp.com/album/rushing",
+        "http://pitp.bandcamp.com/album/rushing/",
+        "https://PITP.bandcamp.com/album/rushing?from=fanpub",
+    ],
+)
+def test_a_bandcamp_address_beats_any_renaming(address):
+    library = LibraryIndex(
+        albums=[AlbumRef("beets", "1-800 Techno", "Renamed", "", address)],
+        tracks=[],
+    )
+    bought = AlbumRef(
+        "bandcamp-collection", "Dj City", "Rushing", "9", "https://pitp.bandcamp.com/album/rushing"
+    )
+    found = library.look_up(bought)
+    assert (found.verdict, found.tier) == (OWNED, "bandcamp-url")
+
+
+def test_a_singleton_track_purchase_matches_by_address():
+    library = LibraryIndex(
+        albums=[],
+        tracks=[
+            AlbumRef(
+                "beets-track", "Zorrovian", "BIOS (edit)", "", "https://z.bandcamp.com/track/bios"
+            )
+        ],
+    )
+    bought = AlbumRef(
+        "bandcamp-collection", "Zorrovian", "BIOS", "5", "https://z.bandcamp.com/track/bios"
+    )
+    assert library.look_up(bought).tier == "bandcamp-url"
+
+
+def test_another_shops_id_never_matches_a_bandcamp_id():
+    """Spotify and Raindrop refs are their own ids; one equal to a stamped
+    Bandcamp id is a coincidence, not ownership."""
+    library = LibraryIndex(albums=[AlbumRef("beets", "A", "B", "42")], tracks=[])
+    assert library.look_up(AlbumRef("spotify", "X", "Y", "42")).verdict == ABSENT
+
+
+def test_a_musicbrainz_id_is_not_an_address():
+    library = LibraryIndex(albums=[AlbumRef("beets", "A", "B", "", "")], tracks=[])
+    assert library.look_up(AlbumRef("bandcamp-collection", "X", "Y", "", "")).verdict == ABSENT

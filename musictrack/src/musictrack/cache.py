@@ -105,6 +105,12 @@ class SourceCache:
             for artist, album, ref, url in rows
         ]
 
+    def forget(self, source: str) -> None:
+        """Drop this source's copy, so the next run reads it live."""
+        with sqlite3.connect(self._path) as db:
+            db.execute("DELETE FROM cached_ref WHERE source = ?", (source,))
+            db.execute("DELETE FROM cache_run WHERE source = ?", (source,))
+
     def write(self, source: str, refs: Sequence[AlbumRef]) -> None:
         """Replace this source's rows and record when it was read.
 

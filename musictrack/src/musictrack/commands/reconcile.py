@@ -1,6 +1,7 @@
 """What you want against what you have.
 
-Read-only against beets: nothing this tool does changes the library. The
+beets is only written through its own `beet import`, when a purchase queued
+with (G)et is imported under supervision (see `reconcile_get`). The
 other three sources can all be cleared from the walk below: Raindrop and
 Spotify for real, through their own APIs; Bandcamp has none, so its entry
 opens a link and takes the human's word for it once they've used it. Reports
@@ -25,6 +26,7 @@ from datetime import UTC, datetime
 import typer
 
 from musictrack.cache import SourceCache
+from musictrack.commands.reconcile_get import GetDeps, run_backlog
 from musictrack.commands.reconcile_views import (
     BACKLOG_TITLE,
     POSSIBLE_TITLE,
@@ -177,7 +179,13 @@ def reconcile(
         if include_dismissed:
             console.print(backlog_table(report.absent, mark))
         else:
-            walk(store, deleters, BACKLOG_TITLE, report.absent, show_library=False)
+            absent = report.absent
+            run_backlog(
+                GetDeps.live(),
+                lambda queue: walk(
+                    store, deleters, BACKLOG_TITLE, absent, show_library=False, queue=queue
+                ),
+            )
         console.print(
             "[dim]a row here means no title matched, which is usually a naming "
             "difference rather than a missing record[/]"

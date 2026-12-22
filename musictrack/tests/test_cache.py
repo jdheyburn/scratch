@@ -160,3 +160,13 @@ def test_an_unread_source_is_not_reported_as_stale():
     those have just been read if they had no copy. Answering True here would
     put a warning on a source that is as fresh as it can be."""
     assert is_stale(None, NOW) is False
+
+
+def test_forgetting_a_source_makes_the_next_run_read_it_again(tmp_path):
+    cache = SourceCache(tmp_path / "c.sqlite")
+    cache.write("beets", [ref(source="beets")])
+    cache.write("spotify", [ref(source="spotify")])
+    cache.forget("beets")
+    assert not cache.has("beets")
+    assert cache.read("beets") == []
+    assert cache.has("spotify")

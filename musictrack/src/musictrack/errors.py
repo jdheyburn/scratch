@@ -30,3 +30,7 @@ class LibraryError(SourceError):
 
 class PlexError(SourceError):
     """Plex's database on dee could not be read."""
+
+
+class DownloadError(Exception):
+    """A Bandcamp download or unzip on dee failed."""

@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 
 import requests
 
 from musictrack.errors import BandcampError
 from musictrack.models import AlbumRef
+from musictrack.sources.bandcamp_models import Purchase, Summary, to_purchase, to_ref
 
 API = "https://bandcamp.com"
 
@@ -63,24 +63,7 @@ def http_request(method: str, url: str, cookie: str, payload: dict | None = None
         raise BandcampError(f"Bandcamp sent a body {method} {url} could not decode") from exc
 
 
-@dataclass(frozen=True)
-class Summary:
-    """What the account says it holds, before anything is paged."""
-
-    fan_id: int
-    purchased: int
-    wishlisted: int
-
-
-def to_ref(item: dict, source: str) -> AlbumRef:
-    item_id = item.get("item_id")
-    return AlbumRef(
-        source=source,
-        artist=item.get("band_name") or "",
-        album=item.get("item_title") or "",
-        ref=str(item_id) if item_id is not None else "",
-        url=item.get("item_url") or "",
-    )
+__all__ = ["BandcampClient", "Purchase", "Summary", "to_ref"]
 
 
 class BandcampClient:
@@ -96,6 +79,8 @@ class BandcampClient:
         self._request = request
         self._pause = pause
         self._summary: Summary | None = None
+        # Download pages arrive beside each page's items, not inside them.
+        self._links: dict[str, str] = {}
 
     def summary(self) -> Summary:
         """Who we are, and how much there is to read.
@@ -126,6 +111,12 @@ class BandcampClient:
             for item in self._items("collection_items", found.fan_id, found.purchased)
         ]
 
+    def purchases(self) -> list[Purchase]:
+        """Everything bought, each with the page its download is offered on."""
+        found = self.summary()
+        items = self._items("collection_items", found.fan_id, found.purchased)
+        return [to_purchase(item, self._links) for item in items]
+
     def wishlist(self) -> list[AlbumRef]:
         """Everything wished for."""
         found = self.summary()
@@ -154,6 +145,7 @@ class BandcampClient:
                 {"fan_id": fan_id, "older_than_token": token, "count": PAGE_SIZE},
             )
             items = body.get("items") or []
+            self._links.update(body.get("redownload_urls") or {})
             if not items:
                 break
             fresh = [item for item in items if item.get("item_id") not in seen]

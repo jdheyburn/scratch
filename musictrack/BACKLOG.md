@@ -7,6 +7,11 @@ reasoning can be checked rather than taken on faith.
 
 ## Shipped
 
+- **Get missing Bandcamp purchases** (2026-12-20). The backlog walk offers
+  (G)et on each "not found" row. Queued albums download as FLAC on dee, go
+  through a supervised `beet import`, and are verified by beets' `added`
+  time before their downloads are deleted and Plex rescans their folders.
+  Leftovers are offered before the next walk.
 - **Plex album links** (2026-09-27). Every library match `reconcile` shows,
   in the walk and in `--include-dismissed`, now links to its album in Plex,
   read from Plex's own database on dee over SSH. A match on a single track
@@ -144,12 +149,45 @@ reasoning can be checked rather than taken on faith.
 8. `PlexIndex.links()` treats any source other than `beets-track` as an
    album hit.
 
+### Getting purchases
+
+Deferred from the (G)et design, 2026-12-20:
+
+1. **Walk the backlog's "worth a look" rows.** They're counted, not walked,
+   so (G)et can't reach them. Some are real gaps under a different name.
+2. **Track purchases.** (G)et drops them with "fetch by hand": they're a
+   single file, not a zip, and import as a beets singleton.
+3. **Polling a zip Bandcamp is still building.** (G)et asks `statdownload`
+   for every album and downloads its `download_url`; a link bought through a
+   bundle only serves the zip that way. When the answer isn't "ok", (G)et
+   drops the album with "try later" rather than polling. Every live answer
+   so far has been "ok".
+4. **Leftovers with awkward names.** A folder in pending whose name starts
+   with `.` is never listed; one starting with `-` breaks `beet import`.
+   (G)et never names folders that way, but a hand-made one could.
+5. **Dropping a leftover.** The prompt can only import every leftover or
+   none. One that beets skips as a duplicate comes back every run until it's
+   deleted on dee by hand.
+6. **Rescan status codes.** A folder Plex refuses is reported without the
+   HTTP status it answered with.
+7. **Verify failures lose the summary.** If the ssh read in verify fails,
+   the failures listed before it aren't repeated at the end.
+8. **Control characters in a download URL.** `curl_config` escapes quotes
+   and backslashes but doesn't reject a newline. Bandcamp's signed URLs
+   never contain one.
+9. **Ending the walk early.** There's no key that stops the walk and still
+   gets what's queued so far.
+10. **A stray `response.json` in pending.** beets' Bandcamp plugin writes its
+    search response into the directory `beet import` runs from, which is
+    `pending/bandcamp`. It's harmless and not listed as a leftover, but it
+    stays there until deleted by hand.
+
 ## Deliberately out of scope
 
 Not backlog — decided against, recorded so it isn't re-proposed without a
 reason to revisit:
 
-- **Writes to any source.** Bandcamp has no published write API; Spotify and
-  the beets library are left alone. The only permitted write is the SQLite
-  database `reconcile`/`dismiss`/the cache use for their own state.
+- **Unsupervised writes to the library.** beets is written only through its
+  own `beet import`, with a human at the prompt, when (G)et imports a
+  purchase. Bandcamp has no published write API and is never written to.
 - **Spotify saved albums.** A saved album means the opposite of a want.
