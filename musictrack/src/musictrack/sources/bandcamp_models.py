@@ -54,3 +54,21 @@ def to_purchase(item: dict, links: dict[str, str]) -> Purchase:
         downloadable=bool(item.get("download_available") and not item.get("is_preorder")),
         download_page=links.get(key),
     )
+
+
+def to_tracks(item: dict, tracklists: dict[str, list[dict]]) -> list[AlbumRef]:
+    """An album purchase's tracks, in order. Each entry's `file` holds stream
+    URLs and is never read. A track purchase is one file, so it has none."""
+    if item.get("tralbum_type") != "a":
+        return []
+    item_id = str(item.get("item_id"))
+    return [
+        AlbumRef(
+            source="bandcamp-tracks",
+            artist=entry.get("artist") or "",
+            album=entry.get("title") or "",
+            ref=item_id,
+            group=item_id,
+        )
+        for entry in tracklists.get(f"a{item.get('tralbum_id')}") or []
+    ]

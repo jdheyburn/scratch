@@ -129,6 +129,10 @@ class RecordingBandcamp:
         self.calls.append("collection")
         return [want("Lucy Gooch", "Rushing", ref="2", source="bandcamp-collection")]
 
+    def tracks(self):
+        self.calls.append("tracks")
+        return []
+
 
 def run(monkeypatch, tmp_path, *args, dismissed=None, raindrop_wants=None):
     """Invoke the real `reconcile` command through the CLI, with every source,
@@ -160,7 +164,7 @@ def run(monkeypatch, tmp_path, *args, dismissed=None, raindrop_wants=None):
 
 def test_backlog_only_run_does_not_read_the_wishlist(monkeypatch, tmp_path):
     _, client = run(monkeypatch, tmp_path, "--backlog")
-    assert client.calls == ["collection"]
+    assert client.calls == ["collection", "tracks"]
 
 
 def test_wants_only_run_does_not_read_the_collection(monkeypatch, tmp_path):
@@ -170,7 +174,7 @@ def test_wants_only_run_does_not_read_the_collection(monkeypatch, tmp_path):
 
 def test_a_default_run_reads_both(monkeypatch, tmp_path):
     _, client = run(monkeypatch, tmp_path)
-    assert set(client.calls) == {"wishlist", "collection"}
+    assert set(client.calls) == {"wishlist", "collection", "tracks"}
 
 
 def test_a_raindrop_bookmark_is_included_in_the_wants_report(monkeypatch, tmp_path):
@@ -305,16 +309,16 @@ def test_refresh_beets_refetches_the_library_and_no_web_source(monkeypatch, tmp_
     assert client.calls == []
 
 
-def test_refresh_bandcamp_refetches_both_lists(monkeypatch, tmp_path):
+def test_refresh_bandcamp_refetches_every_bandcamp_read(monkeypatch, tmp_path):
     run(monkeypatch, tmp_path)
     _, client = run(monkeypatch, tmp_path, "--refresh", "bandcamp")
-    assert set(client.calls) == {"wishlist", "collection"}
+    assert set(client.calls) == {"wishlist", "collection", "tracks"}
 
 
 def test_refresh_all_on_a_backlog_run_does_not_reach_the_wishlist(monkeypatch, tmp_path):
     run(monkeypatch, tmp_path)
     _, client = run(monkeypatch, tmp_path, "--backlog", "--refresh", "all")
-    assert client.calls == ["collection"]
+    assert client.calls == ["collection", "tracks"]
 
 
 def test_an_unknown_refresh_name_is_a_message_not_a_traceback(monkeypatch, tmp_path):

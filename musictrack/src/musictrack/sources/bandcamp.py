@@ -15,7 +15,7 @@ import requests
 
 from musictrack.errors import BandcampError
 from musictrack.models import AlbumRef
-from musictrack.sources.bandcamp_models import Purchase, Summary, to_purchase, to_ref
+from musictrack.sources.bandcamp_models import Purchase, Summary, to_purchase, to_ref, to_tracks
 
 API = "https://bandcamp.com"
 
@@ -79,8 +79,11 @@ class BandcampClient:
         self._request = request
         self._pause = pause
         self._summary: Summary | None = None
-        # Download pages arrive beside each page's items, not inside them.
+        # Download pages and tracklists arrive beside each page's items, not
+        # inside them.
         self._links: dict[str, str] = {}
+        self._tracklists: dict[str, list[dict]] = {}
+        self._collection_items: list[dict] | None = None
 
     def summary(self) -> Summary:
         """Who we are, and how much there is to read.
@@ -103,19 +106,24 @@ class BandcampClient:
         self._summary = Summary(int(fan_id), purchased, len(lookup) - purchased)
         return self._summary
 
+    def _collection(self) -> list[dict]:
+        """The collection, paged once per client: three readers share it."""
+        if self._collection_items is None:
+            found = self.summary()
+            self._collection_items = self._items("collection_items", found.fan_id, found.purchased)
+        return self._collection_items
+
     def collection(self) -> list[AlbumRef]:
         """Everything bought."""
-        found = self.summary()
-        return [
-            to_ref(item, "bandcamp-collection")
-            for item in self._items("collection_items", found.fan_id, found.purchased)
-        ]
+        return [to_ref(item, "bandcamp-collection") for item in self._collection()]
 
     def purchases(self) -> list[Purchase]:
         """Everything bought, each with the page its download is offered on."""
-        found = self.summary()
-        items = self._items("collection_items", found.fan_id, found.purchased)
-        return [to_purchase(item, self._links) for item in items]
+        return [to_purchase(item, self._links) for item in self._collection()]
+
+    def tracks(self) -> list[AlbumRef]:
+        """Every album purchase's tracklist, one row per track."""
+        return [row for item in self._collection() for row in to_tracks(item, self._tracklists)]
 
     def wishlist(self) -> list[AlbumRef]:
         """Everything wished for."""
@@ -146,6 +154,7 @@ class BandcampClient:
             )
             items = body.get("items") or []
             self._links.update(body.get("redownload_urls") or {})
+            self._tracklists.update(body.get("tracklists") or {})
             if not items:
                 break
             fresh = [item for item in items if item.get("item_id") not in seen]
