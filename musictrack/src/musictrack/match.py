@@ -24,15 +24,21 @@ from musictrack.models import AlbumRef
 OWNED = "owned"
 POSSIBLE = "possible"
 ABSENT = "absent"
+# Bought and in the library, but beets holds fewer tracks than Bandcamp lists.
+PARTIAL = "partial"
 
 
 @dataclass(frozen=True)
 class Match:
-    """A verdict, and what produced it."""
+    """A verdict, and what produced it. A partial also says how many tracks
+    beets holds of how many listed, and which listed titles it lacks."""
 
     verdict: str
     library: AlbumRef | None = None
     tier: str = ""
+    held: int = 0
+    listed: int = 0
+    missing: tuple[str, ...] = ()
 
 
 def address(url: str) -> str:
@@ -72,6 +78,10 @@ class LibraryIndex:
         self._track_loose: dict[str, list[AlbumRef]] = defaultdict(list)
         self._by_id: dict[str, AlbumRef] = {}
         self._by_address: dict[str, AlbumRef] = {}
+        self._by_group: dict[str, list[str]] = defaultdict(list)
+        for ref in tracks:
+            if ref.group:
+                self._by_group[ref.group].append(ref.album)
         for ref in (*albums, *tracks):
             if ref.ref:
                 self._by_id.setdefault(ref.ref, ref)
@@ -83,6 +93,13 @@ class LibraryIndex:
         for ref in tracks:
             self._track_exact[key(ref.album)].append(ref)
             self._track_loose[loose(ref.album)].append(ref)
+
+    def held(self, found: AlbumRef) -> list[str]:
+        """The track titles a library row holds: an album's tracks, by album
+        id, or a track's own title. An album with no id holds nothing known."""
+        if found.source == "beets-track":
+            return [found.album]
+        return list(self._by_group.get(found.group, [])) if found.group else []
 
     def look_up(self, candidate: AlbumRef) -> Match:
         """Identity first, then albums before tracks, exact before loose, for
