@@ -14,6 +14,8 @@ import pytest
 
 from musictrack.sources.bandcamp_import import (
     added_query,
+    albumartist_step,
+    beet_import,
     import_command,
     judge,
     markers_script,
@@ -179,3 +181,50 @@ def test_verify_reversed_window_is_none():
     result = verify(["d1", "d2"], run, "/pending")
     assert result["d1"] is None
     assert added_query("2026-12-22T10:00:00", "2026-12-20T20:00:00") not in asked
+
+
+def test_a_singleton_import_adds_s_and_the_albumartist_step():
+    assert beet_import("Bok Bok - It's $5 (2)", singleton=True) == (
+        "beet import -s --set bandcamp_id=2 'Bok Bok - It'\"'\"'s $5 (2)'"
+    )
+    assert albumartist_step("X (2)") == (
+        "beet modify -y singleton:true bandcamp_id:2 'albumartist::^$' 'albumartist=$artist'"
+    )
+
+
+def test_albumartist_step_needs_an_id():
+    assert albumartist_step("hand made") == ""
+
+
+@pytest.mark.skipif(not ZSH, reason="needs zsh")
+def test_import_command_imports_marked_folders_as_singletons(tmp_path):
+    """The marker is on disk, so a track left from an earlier run imports as
+    a singleton too."""
+    dests = ["A - B (1)", "Bok Bok - It's $5 (2)"]
+    for dest in dests:
+        (tmp_path / dest).mkdir()
+    (tmp_path / dests[1] / ".singleton").touch()
+    calls = tmp_path / "calls"
+    bin_dir = fake_beet(tmp_path, f'echo "$*" >> {shlex.quote(str(calls))}')
+    zsh(import_command(dests, str(tmp_path))[5], path=bin_dir)
+    assert calls.read_text().splitlines() == [
+        "import --set bandcamp_id=1 A - B (1)",
+        "import -s --set bandcamp_id=2 Bok Bok - It's $5 (2)",
+        "modify -y singleton:true bandcamp_id:2 albumartist::^$ albumartist=$artist",
+    ]
+
+
+def test_verify_passes_a_singleton():
+    """beets prints an empty album id for a singleton: one FLAC in, one item out."""
+
+    def run_with(listing):
+        def run(script):
+            if script.startswith("beet ls"):
+                return listing
+            return "d1@@2026-12-22T19:00:00@@1\nnow@@2026-12-22T19:01:00\n"
+
+        return run
+
+    took = run_with(f"@@{LIB}/Singles/Bok Bok - Pure Shores.flac\n")
+    assert verify(["d1"], took, "/pending") == {"d1": f"{LIB}/Singles"}
+    assert verify(["d1"], run_with(""), "/pending") == {"d1": None}

@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 
 from musiclib.remote import HOST, run_remote
 
-from musictrack.sources.bandcamp_dee import MARKER, PENDING
+from musictrack.sources.bandcamp_dee import MARKER, PENDING, SINGLETON
 
 DELIMITER = "@@"
 BEETS_FORMAT = f"$album_id{DELIMITER}$path"
@@ -28,13 +28,34 @@ NOW = "date +%Y-%m-%dT%H:%M:%S"
 ITEM_ID = re.compile(r"\((\d+)\)$")
 
 
-def beet_import(dest: str) -> str:
+def beet_import(dest: str, singleton: bool = False) -> str:
     """`beet import`, stamping the album with its Bandcamp id when the folder
     carries one. The id outlives a rename at the prompt and Use-as-is, so the
     backlog knows the album is owned whatever beets ends up calling it."""
     found = ITEM_ID.search(dest)
     stamp = f"--set bandcamp_id={found.group(1)} " if found else ""
-    return f"beet import {stamp}{shlex.quote(dest)}"
+    flag = "-s " if singleton else ""
+    return f"beet import {flag}{stamp}{shlex.quote(dest)}"
+
+
+def albumartist_step(dest: str) -> str:
+    """Give the singleton beets took for this download its artist as album
+    artist, so Plex files it under the artist and not Various Artists. It
+    matches nothing when the track was skipped at the prompt."""
+    found = ITEM_ID.search(dest)
+    if not found:
+        return ""
+    fields = (shlex.quote("albumartist::^$"), shlex.quote("albumartist=$artist"))
+    return f"beet modify -y singleton:true bandcamp_id:{found.group(1)} {' '.join(fields)}"
+
+
+def import_step(dest: str) -> str:
+    """Mark, then import one download: a folder holding `.singleton` is a
+    track purchase, imported with `-s` and then given its album artist."""
+    d = shlex.quote(dest)
+    track = "; ".join(filter(None, (beet_import(dest, singleton=True), albumartist_step(dest))))
+    album = beet_import(dest)
+    return f"{NOW} > {d}/{MARKER}; if [ -f {d}/{SINGLETON} ]; then {track}; else {album}; fi"
 
 
 def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
@@ -48,9 +69,7 @@ def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
     left from an earlier run.
     """
     markers = " ".join(f"{shlex.quote(dest)}/{MARKER}" for dest in dests)
-    steps = "; ".join(
-        f"{NOW} > {shlex.quote(dest)}/{MARKER}; {beet_import(dest)}" for dest in dests
-    )
+    steps = "; ".join(import_step(dest) for dest in dests)
     return [
         "ssh",
         "-t",
