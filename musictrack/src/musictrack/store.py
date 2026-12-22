@@ -56,3 +56,47 @@ class Dismissals:
         with sqlite3.connect(self._path) as db:
             rows = db.execute("SELECT source, ref, reason FROM dismissal").fetchall()
         return {(source, ref): reason or "" for source, ref, reason in rows}
+
+
+KEEP_SCHEMA = """
+CREATE TABLE IF NOT EXISTS partial_keep (
+  source  TEXT NOT NULL,
+  ref     TEXT NOT NULL,
+  tracks  INTEGER NOT NULL,
+  created TEXT NOT NULL,
+  PRIMARY KEY (source, ref)
+)
+"""
+
+
+class Keeps:
+    """Partial albums kept as they are, each with the Bandcamp track count it
+    was kept at.
+
+    This is the one decision that expires by itself. A kept row stays hidden
+    only while Bandcamp lists the same number of tracks, so a label adding
+    tracks to a release after the fact brings it back without anyone having
+    to remember to look.
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._path = path or DB_PATH
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self._path) as db:
+            db.execute(KEEP_SCHEMA)
+
+    def add(self, source: str, ref: str, tracks: int) -> None:
+        """Keep one partial at this count. Keeping again replaces the count."""
+        with sqlite3.connect(self._path) as db:
+            db.execute(
+                "INSERT INTO partial_keep (source, ref, tracks, created) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(source, ref) DO UPDATE SET tracks=excluded.tracks, "
+                "created=excluded.created",
+                (source, ref, tracks, datetime.now(UTC).isoformat()),
+            )
+
+    def counts(self) -> dict[tuple[str, str], int]:
+        """Every keep's track count, keyed the way a report row is identified."""
+        with sqlite3.connect(self._path) as db:
+            rows = db.execute("SELECT source, ref, tracks FROM partial_keep").fetchall()
+        return {(source, ref): tracks for source, ref, tracks in rows}
