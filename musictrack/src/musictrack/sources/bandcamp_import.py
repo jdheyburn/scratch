@@ -45,8 +45,10 @@ def albumartist_step(dest: str) -> str:
     found = ITEM_ID.search(dest)
     if not found:
         return ""
-    fields = (shlex.quote("albumartist::^$"), shlex.quote("albumartist=$artist"))
-    return f"beet modify -y singleton:true bandcamp_id:{found.group(1)} {' '.join(fields)}"
+    # `field:value` is a substring query in beets; anchor the id so it can't
+    # match a longer one.
+    fields = (f"bandcamp_id::^{found.group(1)}$", "albumartist::^$", "albumartist=$artist")
+    return f"beet modify -y singleton:true {' '.join(shlex.quote(f) for f in fields)}"
 
 
 def import_step(dest: str) -> str:

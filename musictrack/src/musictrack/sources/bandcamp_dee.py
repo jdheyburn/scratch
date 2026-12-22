@@ -61,22 +61,22 @@ def download_script(dest: str, directory: str = PENDING) -> str:
 
 
 def track_script(dest: str, directory: str = PENDING) -> str:
-    """Fetch a track's bare FLAC into `<dest>/<dest>.flac` and mark the folder
-    as a singleton. Any failure removes the folder."""
+    """Fetch a track's bare FLAC beside the folder, then make the folder, mark
+    it as a singleton and move the FLAC in. A kill the trap never sees leaves
+    a stray `.part` file, never a folder that looks like a download."""
     return "\n".join(
         [
             "set -e",
             f"mkdir -p {shlex.quote(directory)}",
             f"cd {shlex.quote(directory)}",
             f"dest={shlex.quote(dest)}",
-            'rm -rf -- "$dest"',
-            "trap 'st=$?; [ $st -eq 0 ] || rm -rf -- \"$dest\"' EXIT",
-            'mkdir -p -- "$dest"',
-            'curl -fL --retry 3 --progress-bar -o "$dest/$dest.flac.part" -K -',
-            '[ "$(head -c 4 "$dest/$dest.flac.part")" = fLaC ]'
-            ' || { echo "not a FLAC" >&2; exit 1; }',
-            'mv -- "$dest/$dest.flac.part" "$dest/$dest.flac"',
+            'rm -rf -- "$dest" "$dest.flac.part"',
+            'trap \'st=$?; [ $st -eq 0 ] || rm -rf -- "$dest" "$dest.flac.part"\' EXIT',
+            'curl -fL --retry 3 --progress-bar -o "$dest.flac.part" -K -',
+            '[ "$(head -c 4 "$dest.flac.part")" = fLaC ] || { echo "not a FLAC" >&2; exit 1; }',
+            'mkdir -- "$dest"',
             f': > "$dest/{SINGLETON}"',
+            'mv -- "$dest.flac.part" "$dest/$dest.flac"',
         ]
     )
 

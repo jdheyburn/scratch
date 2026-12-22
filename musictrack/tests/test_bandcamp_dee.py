@@ -5,6 +5,7 @@ full of quotes and dollars are where quoting goes wrong. curl reads `file://`
 URLs, so the download itself runs for real against a local zip.
 """
 
+import os
 import shutil
 import subprocess
 import zipfile
@@ -123,6 +124,22 @@ def test_html_instead_of_flac_fails_and_leaves_nothing(pending_dir, make_flac):
     with pytest.raises(DownloadError, match="not a FLAC"):
         download(tune(url), run_local("zsh"), str(pending_dir))
     assert list(pending_dir.iterdir()) == []
+
+
+def test_a_killed_track_download_leaves_no_folder(pending_dir, tmp_path):
+    """A dropped ssh session or a reboot kills the shell before its trap runs.
+    Nothing may look like a download waiting to import."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "curl").write_text(
+        '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n'
+        'printf fLaC > "$out"\nkill -KILL $PPID\n'
+    )
+    (bin_dir / "curl").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    script = track_script("Bok Bok - It's $5 (2)", str(pending_dir))
+    subprocess.run(["zsh", "-c", script], input="", env=env, capture_output=True, text=True)
+    assert pending(run_local("zsh"), str(pending_dir)) == []
 
 
 def test_a_track_download_is_listed_as_waiting(shell, pending_dir, make_flac):

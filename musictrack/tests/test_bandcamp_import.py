@@ -188,7 +188,7 @@ def test_a_singleton_import_adds_s_and_the_albumartist_step():
         "beet import -s --set bandcamp_id=2 'Bok Bok - It'\"'\"'s $5 (2)'"
     )
     assert albumartist_step("X (2)") == (
-        "beet modify -y singleton:true bandcamp_id:2 'albumartist::^$' 'albumartist=$artist'"
+        "beet modify -y singleton:true 'bandcamp_id::^2$' 'albumartist::^$' 'albumartist=$artist'"
     )
 
 
@@ -210,7 +210,7 @@ def test_import_command_imports_marked_folders_as_singletons(tmp_path):
     assert calls.read_text().splitlines() == [
         "import --set bandcamp_id=1 A - B (1)",
         "import -s --set bandcamp_id=2 Bok Bok - It's $5 (2)",
-        "modify -y singleton:true bandcamp_id:2 albumartist::^$ albumartist=$artist",
+        "modify -y singleton:true bandcamp_id::^2$ albumartist::^$ albumartist=$artist",
     ]
 
 
