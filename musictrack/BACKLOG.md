@@ -7,6 +7,15 @@ reasoning can be checked rather than taken on faith.
 
 ## Shipped
 
+- **Judging purchases by their tracklists** (2026-12-22). Every backlog row
+  is re-judged against Bandcamp's tracklist for the purchase. A name match
+  where under half of beets' titles are on the list is a different release,
+  so it's absent and (G)et can fetch it: Hekt - Forever had matched Palms
+  Trax - Forever by title alone. An album where beets holds fewer tracks than
+  Bandcamp lists is partial, walked after the absent rows with the missing
+  titles named; (K)eep hides one until Bandcamp's track count changes, which
+  is how a label adding tracks after release resurfaces. Replaces walking
+  the "worth a look" rows, which this left holding only track purchases.
 - **Get missing Bandcamp purchases** (2026-12-20). The backlog walk offers
   (G)et on each "not found" row. Queued albums download as FLAC on dee, go
   through a supervised `beet import`, and are verified by beets' `added`
@@ -123,6 +132,10 @@ reasoning can be checked rather than taken on faith.
    `Faith`) — needs measuring against the fixture set before it's applied,
    same as item 2.
 
+4. **The wants report still judges by name only.** Tracklists decide the
+   backlog since 2026-12-22. Whether the wishlist, Spotify and Raindrop
+   sources can supply a tracklist to run the same check hasn't been looked at.
+
 ### Cache
 
 1. **A `musictrack cache` command** to inspect or clear the cache.
@@ -153,31 +166,29 @@ reasoning can be checked rather than taken on faith.
 
 Deferred from the (G)et design, 2026-12-20:
 
-1. **Walk the backlog's "worth a look" rows.** They're counted, not walked,
-   so (G)et can't reach them. Some are real gaps under a different name.
-2. **Track purchases.** (G)et drops them with "fetch by hand": they're a
+1. **Track purchases.** (G)et drops them with "fetch by hand": they're a
    single file, not a zip, and import as a beets singleton.
-3. **Polling a zip Bandcamp is still building.** (G)et asks `statdownload`
+2. **Polling a zip Bandcamp is still building.** (G)et asks `statdownload`
    for every album and downloads its `download_url`; a link bought through a
    bundle only serves the zip that way. When the answer isn't "ok", (G)et
    drops the album with "try later" rather than polling. Every live answer
    so far has been "ok".
-4. **Leftovers with awkward names.** A folder in pending whose name starts
+3. **Leftovers with awkward names.** A folder in pending whose name starts
    with `.` is never listed; one starting with `-` breaks `beet import`.
    (G)et never names folders that way, but a hand-made one could.
-5. **Dropping a leftover.** The prompt can only import every leftover or
+4. **Dropping a leftover.** The prompt can only import every leftover or
    none. One that beets skips as a duplicate comes back every run until it's
    deleted on dee by hand.
-6. **Rescan status codes.** A folder Plex refuses is reported without the
+5. **Rescan status codes.** A folder Plex refuses is reported without the
    HTTP status it answered with.
-7. **Verify failures lose the summary.** If the ssh read in verify fails,
+6. **Verify failures lose the summary.** If the ssh read in verify fails,
    the failures listed before it aren't repeated at the end.
-8. **Control characters in a download URL.** `curl_config` escapes quotes
+7. **Control characters in a download URL.** `curl_config` escapes quotes
    and backslashes but doesn't reject a newline. Bandcamp's signed URLs
    never contain one.
-9. **Ending the walk early.** There's no key that stops the walk and still
+8. **Ending the walk early.** There's no key that stops the walk and still
    gets what's queued so far.
-10. **A stray `response.json` in pending.** beets' Bandcamp plugin writes its
+9. **A stray `response.json` in pending.** beets' Bandcamp plugin writes its
     search response into the directory `beet import` runs from, which is
     `pending/bandcamp`. It's harmless and not listed as a leftover, but it
     stays there until deleted by hand.
