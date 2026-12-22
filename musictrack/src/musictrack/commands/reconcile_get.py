@@ -97,12 +97,12 @@ def get_albums(
     two of every track."""
     if not queued:
         return None
-    console.print(f"[bold]{len(queued)} album(s) queued[/]")
+    console.print(f"[bold]{len(queued)} purchase(s) queued[/]")
     for row in queued:
         note = " (replaces a partial album: choose R at beets' duplicate prompt)"
         note = note if row.ref in replacing else ""
         console.print(f"  {escape(row.artist)} - {escape(row.album)}{note}")
-    if not deps.confirm(f"Download and import {len(queued)} album(s)?"):
+    if not deps.confirm(f"Download and import {len(queued)} purchase(s)?"):
         return None
     summary = GetSummary()
     purchases = deps.purchases()
@@ -155,7 +155,7 @@ def offer_leftovers(deps: GetDeps) -> GetSummary | None:
     waiting = deps.pending()
     if not waiting:
         return None
-    prompt = f"{len(waiting)} downloaded album(s) waiting to import. Import now?"
+    prompt = f"{len(waiting)} download(s) waiting to import. Import now?"
     if not deps.confirm(prompt):
         return None
     return finish([name for name, _ in waiting], deps, GetSummary())

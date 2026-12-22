@@ -1,7 +1,14 @@
 """Bucketing the backlog once each match is judged by its tracklist."""
 
-from musictrack.commands.reconcile_backlog import Backlog, judge_backlog, summary_line
-from musictrack.match import ABSENT, OWNED, LibraryIndex, Match
+import pytest
+
+from musictrack.commands.reconcile_backlog import (
+    Backlog,
+    is_track_purchase,
+    judge_backlog,
+    summary_line,
+)
+from musictrack.match import ABSENT, OWNED, POSSIBLE, LibraryIndex, Match
 from musictrack.models import AlbumRef
 
 RECORD = AlbumRef(source="beets", artist="36", album="Ablyss", ref="", group="1")
@@ -53,3 +60,45 @@ def test_summary_line_counts_every_bucket():
     row = (purchase(), Match(OWNED, RECORD, "album-exact"))
     backlog = Backlog(owned=[row, row], possible=[row], partial=[row], absent=[], kept=3)
     assert summary_line(backlog) == "2 owned, 1 partial, 3 kept as they are, 1 worth a look"
+
+
+HXC = AlbumRef(
+    source="beets-track", artist="Bok Bok", album="Pure Shores [HXC Mix]", ref="", group="2155"
+)
+TUNE = AlbumRef(
+    source="bandcamp-collection",
+    artist="Bok Bok",
+    album="Pure Shores [TOMMYTOMMY Bootleg] (2020)",
+    ref="547528298",
+    url="https://bokbok.bandcamp.com/track/pure-shores-tommytommy-bootleg-2020",
+)
+
+
+def test_a_track_purchase_with_only_a_loose_match_is_absent():
+    backlog = judge_backlog([(TUNE, Match(POSSIBLE, HXC, "track-loose"))], {}, INDEX, {})
+    assert backlog.absent == [(TUNE, Match(ABSENT, HXC, "track-loose"))]
+    assert backlog.possible == []
+
+
+def test_an_album_purchase_with_a_loose_match_stays_worth_a_look():
+    rows = [(purchase(), Match(POSSIBLE, RECORD, "album-loose"))]
+    assert judge_backlog(rows, {}, INDEX, {}).possible == rows
+
+
+def test_a_track_purchase_owned_by_id_stays_owned():
+    rows = [(TUNE, Match(OWNED, HXC, "bandcamp-id"))]
+    assert judge_backlog(rows, {}, INDEX, {}).owned == rows
+
+
+@pytest.mark.parametrize(
+    ("url", "track"),
+    [
+        ("https://bokbok.bandcamp.com/track/x", True),
+        ("https://3six.net/track/mist-2020-remaster", True),
+        ("https://3six.net/album/ablyss", False),
+        ("", False),
+    ],
+)
+def test_is_track_purchase(url, track):
+    candidate = AlbumRef(source="bandcamp-collection", artist="A", album="T", ref="1", url=url)
+    assert is_track_purchase(candidate) is track
