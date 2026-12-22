@@ -93,8 +93,5 @@ def backlog_report(
             walk_rows(PARTIAL_TITLE, backlog.partial, True, queue, keep)
 
         run_backlog(GetDeps.live(), walk_both, frozenset(counts))
-    console.print(
-        "[dim]a row here means no title matched, which is usually a naming "
-        "difference rather than a missing record[/]"
-    )
+    console.print("[dim]absent: not found by Bandcamp id, page address, title or tracklist[/]")
     console.print(f"[dim]{summary_line(backlog)}[/]")

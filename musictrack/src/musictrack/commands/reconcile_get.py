@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 import typer
 from musiclib.errors import RemoteError
 from musiclib.remote import run_remote
+from rich.markup import escape
 
 from musictrack.config import load_bandcamp_cookie
 from musictrack.console import console
@@ -100,7 +101,7 @@ def get_albums(
     for row in queued:
         note = " (replaces a partial album: choose R at beets' duplicate prompt)"
         note = note if row.ref in replacing else ""
-        console.print(f"  {row.artist} - {row.album}{note}")
+        console.print(f"  {escape(row.artist)} - {escape(row.album)}{note}")
     if not deps.confirm(f"Download and import {len(queued)} album(s)?"):
         return None
     summary = GetSummary()

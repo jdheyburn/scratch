@@ -792,3 +792,11 @@ def test_a_partial_purchase_is_walked_and_can_be_kept(monkeypatch, tmp_path):
     assert "beets holds 1 of 2 tracks" in result.stdout
     assert "missing: Ecstasy" in result.stdout
     assert Keeps(tmp_path / "db.sqlite").counts() == {("bandcamp-collection", "2"): 2}
+
+
+def test_the_backlog_hint_does_not_call_absent_rows_naming_differences(monkeypatch, tmp_path):
+    """An absent row is now one no id, name or tracklist found, and a wrong
+    name match judged a different release lands there too."""
+    result, _ = run(monkeypatch, tmp_path, "--backlog")
+    assert "naming difference" not in result.stdout
+    assert "not found by Bandcamp id, page address, title or tracklist" in result.stdout

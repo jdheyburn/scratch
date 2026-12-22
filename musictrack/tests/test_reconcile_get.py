@@ -260,3 +260,16 @@ def test_a_queued_partial_is_told_to_replace_the_old_album(capsys):
     [absent] = [line for line in lines if "Artist 1" in line]
     assert "choose R" in partial
     assert "choose R" not in absent
+
+
+def test_a_queued_title_with_brackets_prints_literally(capsys):
+    """Rich reads lowercase bracket text as a style tag and swallows it."""
+    fakes = Fakes(confirm_answer=False)
+    queued = AlbumRef(
+        source="bandcamp-collection",
+        artist="Biosphere",
+        album="Cirque [reissue with bonus album]",
+        ref="1",
+    )
+    get_albums([queued], fakes.deps())
+    assert "Cirque [reissue with bonus album]" in capsys.readouterr().out
