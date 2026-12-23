@@ -38,24 +38,31 @@ def beet_import(dest: str, singleton: bool = False) -> str:
     return f"beet import {flag}{stamp}{shlex.quote(dest)}"
 
 
-def albumartist_step(dest: str) -> str:
+def singleton_step(dest: str) -> str:
     """Give the singleton beets took for this download its artist as album
-    artist, so Plex files it under the artist and not Various Artists. It
-    matches nothing when the track was skipped at the prompt."""
+    artist and its title as album, each only where beets left it empty, so
+    Plex files it under the artist (not Various Artists) with a real album
+    name (not "Unknown Album]"). It matches nothing when the track was
+    skipped at the prompt."""
     found = ITEM_ID.search(dest)
     if not found:
         return ""
     # `field:value` is a substring query in beets; anchor the id so it can't
     # match a longer one.
-    fields = (f"bandcamp_id::^{found.group(1)}$", "albumartist::^$", "albumartist=$artist")
-    return f"beet modify -y singleton:true {' '.join(shlex.quote(f) for f in fields)}"
+    item = f"bandcamp_id::^{found.group(1)}$"
+    fills = (("albumartist::^$", "albumartist=$artist"), ("album::^$", "album=$title"))
+    return "; ".join(
+        f"beet modify -y singleton:true {' '.join(shlex.quote(f) for f in (item, *fill))}"
+        for fill in fills
+    )
 
 
 def import_step(dest: str) -> str:
     """Mark, then import one download: a folder holding `.singleton` is a
-    track purchase, imported with `-s` and then given its album artist."""
+    track purchase, imported with `-s` and then given its album artist and
+    album."""
     d = shlex.quote(dest)
-    track = "; ".join(filter(None, (beet_import(dest, singleton=True), albumartist_step(dest))))
+    track = "; ".join(filter(None, (beet_import(dest, singleton=True), singleton_step(dest))))
     album = beet_import(dest)
     return f"{NOW} > {d}/{MARKER}; if [ -f {d}/{SINGLETON} ]; then {track}; else {album}; fi"
 

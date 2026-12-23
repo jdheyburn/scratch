@@ -14,12 +14,12 @@ import pytest
 
 from musictrack.sources.bandcamp_import import (
     added_query,
-    albumartist_step,
     beet_import,
     import_command,
     judge,
     markers_script,
     read_markers,
+    singleton_step,
     verify,
 )
 
@@ -183,17 +183,23 @@ def test_verify_reversed_window_is_none():
     assert added_query("2026-12-22T10:00:00", "2026-12-20T20:00:00") not in asked
 
 
-def test_a_singleton_import_adds_s_and_the_albumartist_step():
+def test_a_singleton_import_adds_s():
     assert beet_import("Bok Bok - It's $5 (2)", singleton=True) == (
         "beet import -s --set bandcamp_id=2 'Bok Bok - It'\"'\"'s $5 (2)'"
     )
-    assert albumartist_step("X (2)") == (
+
+
+def test_singleton_step_fills_album_artist_and_album_only_where_empty():
+    """Plex files a singleton with no album artist under Various Artists, and
+    one with no album as "Unknown Album]"."""
+    assert singleton_step("X (2)") == (
         "beet modify -y singleton:true 'bandcamp_id::^2$' 'albumartist::^$' 'albumartist=$artist'"
+        "; beet modify -y singleton:true 'bandcamp_id::^2$' 'album::^$' 'album=$title'"
     )
 
 
-def test_albumartist_step_needs_an_id():
-    assert albumartist_step("hand made") == ""
+def test_singleton_step_needs_an_id():
+    assert singleton_step("hand made") == ""
 
 
 @pytest.mark.skipif(not ZSH, reason="needs zsh")
@@ -211,6 +217,7 @@ def test_import_command_imports_marked_folders_as_singletons(tmp_path):
         "import --set bandcamp_id=1 A - B (1)",
         "import -s --set bandcamp_id=2 Bok Bok - It's $5 (2)",
         "modify -y singleton:true bandcamp_id::^2$ albumartist::^$ albumartist=$artist",
+        "modify -y singleton:true bandcamp_id::^2$ album::^$ album=$title",
     ]
 
 
