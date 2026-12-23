@@ -770,6 +770,21 @@ def test_backlog_walk_gets_a_queue_wants_walk_does_not(monkeypatch, tmp_path):
     assert all(q is None for t, q in queues.items() if t not in purchases)
 
 
+def test_the_absent_walk_shows_what_the_library_holds(monkeypatch, tmp_path):
+    """A loosely matched track purchase is absent, and the near match is what
+    decides whether to get it."""
+    seen = {}
+
+    def recording_walk(dismissals, deleters, title, rows, show_library, **kwargs):
+        seen[title] = show_library
+
+    run(monkeypatch, tmp_path)
+    monkeypatch.setattr(reconcile_module, "walk", recording_walk)
+    result = CliRunner().invoke(app, ["reconcile", "--backlog"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    assert seen[BACKLOG_TITLE] is True
+
+
 def test_a_partial_purchase_is_walked_and_can_be_kept(monkeypatch, tmp_path):
     """Lucy Gooch - Rushing is in beets with one of the two tracks Bandcamp
     now lists."""

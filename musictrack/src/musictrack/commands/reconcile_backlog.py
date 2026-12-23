@@ -10,7 +10,8 @@ changes.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from urllib.parse import urlsplit
 
 from musictrack.commands.reconcile_get import GetDeps, run_backlog
 from musictrack.commands.reconcile_views import (
@@ -21,7 +22,7 @@ from musictrack.commands.reconcile_views import (
     backlog_table,
 )
 from musictrack.console import console
-from musictrack.match import ABSENT, OWNED, PARTIAL, LibraryIndex
+from musictrack.match import ABSENT, OWNED, PARTIAL, POSSIBLE, LibraryIndex
 from musictrack.models import AlbumRef
 from musictrack.store import Keeps
 from musictrack.tracklist import judge, listed_titles
@@ -42,6 +43,12 @@ class Backlog:
     kept: int = 0
 
 
+def is_track_purchase(candidate: AlbumRef) -> bool:
+    """Bought as a single track: its page sits under `/track/`, on bandcamp.com
+    or an artist's own domain."""
+    return "/track/" in urlsplit(candidate.url).path
+
+
 def judge_backlog(
     rows: Sequence[Row],
     listed: Mapping[str, list[str]],
@@ -55,6 +62,10 @@ def judge_backlog(
     for candidate, match in rows:
         held = index.held(match.library) if match.library is not None else []
         found = judge(match, listed.get(candidate.ref, []), held)
+        # A loose key drops the bracketed version, which is all that tells a
+        # track's remixes and edits apart.
+        if found.verdict == POSSIBLE and is_track_purchase(candidate):
+            found = replace(found, verdict=ABSENT)
         if found.verdict == PARTIAL and kept.get((candidate.source, candidate.ref)) == found.listed:
             backlog.kept += 1
             continue
@@ -89,7 +100,7 @@ def backlog_report(
             keeps.add(candidate.source, candidate.ref, counts[candidate.ref])
 
         def walk_both(queue: list[AlbumRef]) -> None:
-            walk_rows(BACKLOG_TITLE, backlog.absent, False, queue, None)
+            walk_rows(BACKLOG_TITLE, backlog.absent, True, queue, None)
             walk_rows(PARTIAL_TITLE, backlog.partial, True, queue, keep)
 
         run_backlog(GetDeps.live(), walk_both, frozenset(counts))

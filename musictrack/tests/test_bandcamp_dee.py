@@ -5,6 +5,7 @@ full of quotes and dollars are where quoting goes wrong. curl reads `file://`
 URLs, so the download itself runs for real against a local zip.
 """
 
+import os
 import shutil
 import subprocess
 import zipfile
@@ -20,6 +21,7 @@ from musictrack.sources.bandcamp_dee import (
     download,
     download_script,
     pending,
+    track_script,
 )
 from musictrack.sources.bandcamp_download import Download
 
@@ -70,8 +72,22 @@ def make_zip(tmp_path):
     return build
 
 
-def item(url, artist="Barker", album="Utility", ref="4104692156"):
-    return Download(ref, artist, album, "1MB", url)
+@pytest.fixture
+def make_flac(tmp_path):
+    def build(raw=b"fLaC" + b"\0" * 8):
+        path = tmp_path / "track.flac"
+        path.write_bytes(raw)
+        return path
+
+    return build
+
+
+def item(url, artist="Barker", album="Utility", ref="4104692156", track=False):
+    return Download(ref, artist, album, "1MB", url, track)
+
+
+def tune(url):
+    return item(url, artist="Bok Bok", album="It's $5", ref="2", track=True)
 
 
 def test_download_unzips_and_removes_zip(shell, pending_dir, make_zip):
@@ -96,8 +112,44 @@ def test_zip_without_flac_fails(pending_dir, make_zip):
     assert list(pending_dir.iterdir()) == []
 
 
+def test_track_download_keeps_the_flac_and_marks_it(shell, pending_dir, make_flac):
+    dest = download(tune(make_flac().as_uri()), run_local(shell), str(pending_dir))
+    assert dest == "Bok Bok - It's $5 (2)"
+    assert {p.name for p in (pending_dir / dest).iterdir()} == {f"{dest}.flac", ".singleton"}
+    assert [p.name for p in pending_dir.iterdir()] == [dest]
+
+
+def test_html_instead_of_flac_fails_and_leaves_nothing(pending_dir, make_flac):
+    url = make_flac(raw=b"<html>expired</html>").as_uri()
+    with pytest.raises(DownloadError, match="not a FLAC"):
+        download(tune(url), run_local("zsh"), str(pending_dir))
+    assert list(pending_dir.iterdir()) == []
+
+
+def test_a_killed_track_download_leaves_no_folder(pending_dir, tmp_path):
+    """A dropped ssh session or a reboot kills the shell before its trap runs.
+    Nothing may look like a download waiting to import."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "curl").write_text(
+        '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n'
+        'printf fLaC > "$out"\nkill -KILL $PPID\n'
+    )
+    (bin_dir / "curl").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    script = track_script("Bok Bok - It's $5 (2)", str(pending_dir))
+    subprocess.run(["zsh", "-c", script], input="", env=env, capture_output=True, text=True)
+    assert pending(run_local("zsh"), str(pending_dir)) == []
+
+
+def test_a_track_download_is_listed_as_waiting(shell, pending_dir, make_flac):
+    download(tune(make_flac().as_uri()), run_local(shell), str(pending_dir))
+    assert pending(run_local(shell), str(pending_dir)) == [("Bok Bok - It's $5 (2)", 1)]
+
+
 def test_url_never_in_script():
     assert "sig=SIG" not in download_script("Barker - Utility (1)")
+    assert "sig=SIG" not in track_script("Barker - Utility (1)")
 
 
 @pytest.mark.parametrize(

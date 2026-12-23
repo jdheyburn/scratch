@@ -273,3 +273,17 @@ def test_a_queued_title_with_brackets_prints_literally(capsys):
     )
     get_albums([queued], fakes.deps())
     assert "Cirque [reissue with bonus album]" in capsys.readouterr().out
+
+
+def test_the_confirm_counts_purchases(capsys):
+    """A queue can hold tracks as well as albums."""
+    fakes = Fakes(confirm_answer=False)
+    get_albums([row("1"), row("2")], fakes.deps())
+    assert "2 purchase(s) queued" in capsys.readouterr().out
+    assert fakes.calls["confirm"] == ["Download and import 2 purchase(s)?"]
+
+
+def test_leftovers_are_counted_as_downloads():
+    fakes = Fakes(confirm_answer=False, waiting=[("left (1)", 1)])
+    offer_leftovers(fakes.deps())
+    assert fakes.calls["confirm"] == ["1 download(s) waiting to import. Import now?"]
