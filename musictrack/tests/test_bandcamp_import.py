@@ -70,8 +70,17 @@ def test_markers_script_under_zsh(tmp_path):
     for n in range(3):
         (marked / f"{n}.flac").write_bytes(b"")
     (tmp_path / "b (2)").mkdir()
-    marks, now = read_markers(zsh(markers_script(["a (1)", "b (2)"], str(tmp_path))))
-    assert marks == {"a (1)": ("2026-12-20T20:00:00", 3)}
+    track = tmp_path / "c (3)"
+    track.mkdir()
+    (track / ".import-started").write_text("2026-12-20T20:05:00\n")
+    (track / ".singleton").touch()
+    (track / "c (3).flac").write_bytes(b"")
+    dests = ["a (1)", "b (2)", "c (3)"]
+    marks, now = read_markers(zsh(markers_script(dests, str(tmp_path))))
+    assert marks == {
+        "a (1)": ("2026-12-20T20:00:00", 3, False),
+        "c (3)": ("2026-12-20T20:05:00", 1, True),
+    }
     assert now.startswith("20")
 
 
@@ -85,6 +94,11 @@ def test_added_query_quotes_format_and_range():
         "$album_id@@$path",
         "added:2026-12-20T20:00:00..2026-12-20T20:05:00",
     ]
+
+
+def test_added_query_can_scope_to_a_purchase():
+    query = added_query("2026-12-20T20:00:00", "2026-12-20T20:05:00", "547528298")
+    assert shlex.split(query)[-1] == "bandcamp_id::^547528298$"
 
 
 def test_judge_passes_album_with_enough_items():
@@ -118,7 +132,11 @@ def test_verify_uses_consecutive_windows():
             if "added:2026-12-20T20:00:00..2026-12-20T20:05:00" in script:
                 return f"1@@{LIB}/A/B/01.flac\n1@@{LIB}/A/B/02.flac\n"
             return ""
-        return "d1@@2026-12-20T20:00:00@@2\nd2@@2026-12-20T20:05:00@@1\nnow@@2026-12-20T20:09:00\n"
+        return (
+            "d1@@2026-12-20T20:00:00@@2@@0\n"
+            "d2@@2026-12-20T20:05:00@@1@@0\n"
+            "now@@2026-12-20T20:09:00\n"
+        )
 
     result = verify(["d1", "d2", "d3"], run, "/pending")
     assert asked == [
@@ -176,7 +194,11 @@ def test_verify_reversed_window_is_none():
         if script.startswith("beet ls"):
             asked.append(script)
             return f"1@@{LIB}/V/A/01.flac\n"
-        return "d1@@2026-12-22T10:00:00@@1\nd2@@2026-12-20T20:00:00@@1\nnow@@2026-12-22T11:00:00\n"
+        return (
+            "d1@@2026-12-22T10:00:00@@1@@0\n"
+            "d2@@2026-12-20T20:00:00@@1@@0\n"
+            "now@@2026-12-22T11:00:00\n"
+        )
 
     result = verify(["d1", "d2"], run, "/pending")
     assert result["d1"] is None
@@ -228,10 +250,25 @@ def test_verify_passes_a_singleton():
         def run(script):
             if script.startswith("beet ls"):
                 return listing
-            return "d1@@2026-12-22T19:00:00@@1\nnow@@2026-12-22T19:01:00\n"
+            return "d (5)@@2026-12-22T19:00:00@@1@@1\nnow@@2026-12-22T19:01:00\n"
 
         return run
 
     took = run_with(f"@@{LIB}/Singles/Bok Bok - Pure Shores.flac\n")
-    assert verify(["d1"], took, "/pending") == {"d1": f"{LIB}/Singles"}
-    assert verify(["d1"], run_with(""), "/pending") == {"d1": None}
+    assert verify(["d (5)"], took, "/pending") == {"d (5)": f"{LIB}/Singles"}
+    assert verify(["d (5)"], run_with(""), "/pending") == {"d (5)": None}
+
+
+def test_verify_counts_only_the_purchase_for_a_singleton():
+    """Another singleton beets added in the window must not pass a track that
+    was skipped at the prompt, or its download would be deleted."""
+    asked = []
+
+    def run(script):
+        asked.append(script)
+        if script.startswith("beet ls"):
+            return ""
+        return "d (5)@@2026-12-22T19:00:00@@1@@1\nnow@@2026-12-22T19:01:00\n"
+
+    verify(["d (5)"], run, "/pending")
+    assert asked[-1] == added_query("2026-12-22T19:00:00", "2026-12-22T19:01:00", "5")
