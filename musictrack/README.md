@@ -134,8 +134,9 @@ Download and import 2 album(s)? [y/N]:
 On yes, for each album:
 
 1. The FLAC download link is read from its Bandcamp download page, with your
-   cookie, on this machine. Track purchases, preorders and merch-only items
-   are reported and dropped here.
+   cookie, on this machine. Preorders and merch-only items are reported and
+   dropped here. A track purchase is fetched as a bare FLAC and imported as a
+   beets singleton.
 2. dee downloads and unzips it into
    `/mnt/nfs/media/pending/bandcamp/<Artist - Album (id)>`. Only the signed
    link goes to dee, on curl's stdin; the cookie never leaves this machine.
@@ -153,6 +154,28 @@ One album failing never stops the rest. A download beets didn't take stays in
 `pending/bandcamp`, and the next backlog run offers to import it before the
 walk starts. beets is only ever written to through its own `beet import`,
 with you at the prompt.
+
+#### How a purchase counts as owned
+
+The backlog checks three things in order: the purchase's Bandcamp id in the
+beets field `bandcamp_id`, its page address in `mb_albumid` (`mb_trackid` for a
+track), then its artist and title. The first two survive a rename at the
+import prompt or a retag later; a name match doesn't, and is then judged by
+tracklist.
+
+(G)et stamps `bandcamp_id` on every import with `beet import --set`. Albums
+tagged through beets' Bandcamp plugin carry the page address already. An
+album tagged from Discogs or MusicBrainz has neither, because `mb_albumid`
+holds that service's own id. Stamp one by hand once its name match is
+confirmed:
+
+```sh
+beet modify -a -W -y id:<beets album id> bandcamp_id=<Bandcamp item id>
+beet modify -W -y id:<beets item id> bandcamp_id=<Bandcamp item id>  # a single track
+```
+
+`-W` leaves the audio files alone: the field lives only in the beets
+database.
 
 Each library match also links to its album in Plex, opened in the server's
 own web app at the address in `~/.config/plex/url` (just the scheme and host,
