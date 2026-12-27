@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import typer
+from musicserver.ssh import run_remote
 
 from musiclib.console import console
 from musiclib.library import album_count
-from musiclib.remote import archive_command, pending_listing_command, run_remote
+from musiclib.remote import archive_command, pending_listing_command
 
 
 def reconcile(dry_run: bool = typer.Option(False)) -> None:

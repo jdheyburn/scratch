@@ -16,7 +16,7 @@ import shlex
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 
-from musiclib.remote import HOST, run_remote
+from musicserver.ssh import interactive_command, run_remote
 
 from musictrack.sources.bandcamp_dee import MARKER, PENDING, SINGLETON
 
@@ -79,14 +79,9 @@ def import_command(dests: Sequence[str], directory: str = PENDING) -> list[str]:
     """
     markers = " ".join(f"{shlex.quote(dest)}/{MARKER}" for dest in dests)
     steps = "; ".join(import_step(dest) for dest in dests)
-    return [
-        "ssh",
-        "-t",
-        "-o",
-        "RemoteCommand=none",
-        HOST,
-        f"trap : INT; cd {shlex.quote(directory)} && rm -f -- {markers}; {steps}",
-    ]
+    return interactive_command(
+        f"trap : INT; cd {shlex.quote(directory)} && rm -f -- {markers}; {steps}"
+    )
 
 
 def markers_script(dests: Sequence[str], directory: str = PENDING) -> str:

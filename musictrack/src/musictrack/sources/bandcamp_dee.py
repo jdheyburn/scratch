@@ -11,12 +11,10 @@ from __future__ import annotations
 import shlex
 from collections.abc import Callable, Sequence
 
-from musiclib.errors import RemoteError
-from musiclib.remote import run_remote
+from musicserver.ssh import RemoteError, run_remote, run_streaming
 
 from musictrack.errors import DownloadError
 from musictrack.sources.bandcamp_download import Download
-from musictrack.sources.dee import run_streaming
 
 PENDING = "/mnt/nfs/media/pending/bandcamp"
 MARKER = ".import-started"

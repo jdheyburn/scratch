@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from musiclib.remote import run_remote
+from musicserver.ssh import run_remote
 
 from musictrack.errors import LibraryError
 from musictrack.models import AlbumRef

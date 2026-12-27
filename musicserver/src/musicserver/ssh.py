@@ -1,6 +1,9 @@
-"""Running things on dee beyond `run_remote`'s plain capture: with input on
-stdin, so a signed URL never sits in anyone's argv; streaming, so curl's
-progress reaches the terminal; and interactive, for beets' prompts."""
+"""Running commands on dee, the music server.
+
+Four ways in: a plain capture; with input on stdin, so a signed URL never sits
+in anyone's argv; streaming, so curl's progress reaches the terminal; and
+interactive, for beets' prompts.
+"""
 
 from __future__ import annotations
 
@@ -9,18 +12,34 @@ import subprocess
 import sys
 from collections.abc import Sequence
 
-from musiclib.errors import RemoteError
-from musiclib.remote import HOST, SSH_OPTS
+HOST = "dee"
+
+# `Host dee` sets RemoteCommand=tmux + RequestTTY, which makes ssh refuse to run
+# a command at all. Override inline rather than depending on the -no-tmux alias.
+SSH_OPTS = ["-o", "RemoteCommand=none", "-o", "RequestTTY=no"]
 
 
-def run_with_input(script: str, stdin: str) -> str:
-    """Run a snippet on dee with `stdin` fed to it, and return its stdout."""
+class RemoteError(Exception):
+    """A command run on the music server failed."""
+
+
+def _capture(script: str, stdin: str | None) -> str:
     result = subprocess.run(
         ["ssh", *SSH_OPTS, HOST, script], input=stdin, capture_output=True, text=True, check=False
     )
     if result.returncode != 0:
         raise RemoteError(result.stderr.strip() or f"ssh failed ({result.returncode})")
     return result.stdout
+
+
+def run_remote(script: str) -> str:
+    """Run a shell snippet on dee and return its stdout."""
+    return _capture(script, None)
+
+
+def run_with_input(script: str, stdin: str) -> str:
+    """Run a snippet on dee with `stdin` fed to it, and return its stdout."""
+    return _capture(script, stdin)
 
 
 def run_streaming(script: str, stdin: str) -> None:
@@ -50,6 +69,11 @@ def stream(argv: Sequence[str], stdin: str) -> None:
         lines = [line.strip() for line in kept.decode(errors="replace").splitlines()]
         last = next((line for line in reversed(lines) if line), "")
         raise RemoteError(last or f"ssh failed ({process.returncode})")
+
+
+def interactive_command(script: str) -> list[str]:
+    """The ssh command that runs `script` on dee with a terminal attached."""
+    return ["ssh", "-t", "-o", "RemoteCommand=none", HOST, script]
 
 
 def run_interactive(argv: Sequence[str]) -> int:

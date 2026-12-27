@@ -1,5 +1,6 @@
 { lib
 , python3
+, musicserver
 ,
 }:
 
@@ -13,6 +14,7 @@ python3.pkgs.buildPythonApplication {
   build-system = [ python3.pkgs.hatchling ];
 
   dependencies = with python3.pkgs; [
+    musicserver
     mutagen
     pillow
     requests

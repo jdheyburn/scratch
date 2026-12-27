@@ -17,7 +17,8 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
-        musiclib = pkgs.callPackage ./musiclib/package.nix { };
+        musicserver = pkgs.callPackage ./musicserver/package.nix { };
+        musiclib = pkgs.callPackage ./musiclib/package.nix { inherit musicserver; };
         default = musiclib;
       });
     };
