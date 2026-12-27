@@ -13,8 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import typer
-from musiclib.errors import RemoteError
-from musiclib.remote import run_remote
+from musicserver.ssh import RemoteError, run_interactive, run_remote
 from rich.markup import escape
 
 from musictrack.config import load_bandcamp_cookie
@@ -27,7 +26,6 @@ from musictrack.sources.bandcamp_dee import delete_script, download, pending
 from musictrack.sources.bandcamp_download import Download, fetch_page, resolve
 from musictrack.sources.bandcamp_import import import_command, verify
 from musictrack.sources.bandcamp_models import Purchase
-from musictrack.sources.dee import run_interactive
 from musictrack.sources.plex_rescan import rescan
 
 PIPELINE_ERRORS = (SourceError, RemoteError, MissingToken)

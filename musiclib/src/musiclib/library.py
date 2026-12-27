@@ -10,8 +10,9 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
+from musicserver.ssh import run_remote
+
 from musiclib.albumfile import load_album, release_from_doc
-from musiclib.remote import run_remote
 
 
 @dataclass(frozen=True)

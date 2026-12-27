@@ -6,12 +6,13 @@ import shutil
 from pathlib import Path
 
 import typer
+from musicserver.ssh import run_remote
 from rich.prompt import Confirm
 
 from musiclib.albumfile import load_album
 from musiclib.console import console
 from musiclib.library import applied_album, gate_verdict, library_report
-from musiclib.remote import REMOTE_ARCHIVE, REMOTE_PENDING, archive_command, run_remote
+from musiclib.remote import REMOTE_ARCHIVE, REMOTE_PENDING, archive_command
 from musiclib.state import DONE_DIRNAME, VINYL_ROOT, all_states, timestamp, update_state
 
 

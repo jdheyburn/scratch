@@ -14,7 +14,3 @@ class BadCover(Exception):
 
 class NotATrack(Exception):
     """A file in an album directory that isn't a numbered track export."""
-
-
-class RemoteError(Exception):
-    """A command run on the music server failed."""

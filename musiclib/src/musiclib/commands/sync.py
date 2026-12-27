@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import typer
+from musicserver.ssh import run_remote
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
@@ -21,7 +22,6 @@ from musiclib.remote import (
     pending_albums,
     pending_listing_command,
     rsync_command,
-    run_remote,
 )
 from musiclib.state import (
     DONE_DIRNAME,

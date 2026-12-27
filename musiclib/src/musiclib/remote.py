@@ -1,21 +1,15 @@
-"""Talking to the music server: what we send, and how we ask it to run things."""
+"""What we send to the music server, and what we ask it to run there."""
 
 from __future__ import annotations
 
 import shlex
-import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from musiclib.errors import RemoteError
+from musicserver.ssh import HOST, SSH_OPTS, interactive_command
 
-HOST = "dee"
 REMOTE_PENDING = "/mnt/nfs/media/pending/vinyl"
 REMOTE_ARCHIVE = "/mnt/nfs/media/vinyl-archive"
-
-# `Host dee` sets RemoteCommand=tmux + RequestTTY, which makes ssh refuse to run
-# a command at all. Override inline rather than depending on the -no-tmux alias.
-SSH_OPTS = ["-o", "RemoteCommand=none", "-o", "RequestTTY=no"]
 
 
 def rsync_command(source: Path, destination: str) -> list[str]:
@@ -59,14 +53,7 @@ def beet_import_command(
         + shlex.quote(destination)
         for destination, discogs_id in albums
     )
-    return [
-        "ssh",
-        "-t",
-        "-o",
-        "RemoteCommand=none",
-        HOST,
-        f"cd {shlex.quote(directory)} && {imports}",
-    ]
+    return interactive_command(f"cd {shlex.quote(directory)} && {imports}")
 
 
 def pending_listing_command(directory: str = REMOTE_PENDING) -> str:
@@ -102,13 +89,3 @@ def archive_command(destination: str) -> str:
         f"mkdir -p {shlex.quote(REMOTE_ARCHIVE)} &&"
         f" mv {shlex.quote(f'{REMOTE_PENDING}/{destination}')} {shlex.quote(REMOTE_ARCHIVE)}/"
     )
-
-
-def run_remote(script: str) -> str:
-    """Run a shell snippet on dee and return its stdout."""
-    result = subprocess.run(
-        ["ssh", *SSH_OPTS, HOST, script], capture_output=True, text=True, check=False
-    )
-    if result.returncode != 0:
-        raise RemoteError(result.stderr.strip() or f"ssh failed ({result.returncode})")
-    return result.stdout

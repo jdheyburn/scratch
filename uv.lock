@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "musiclib",
+    "musicserver",
     "musictrack",
 ]
 
@@ -232,6 +233,7 @@ name = "musiclib"
 version = "0.1.0"
 source = { editable = "musiclib" }
 dependencies = [
+    { name = "musicserver" },
     { name = "mutagen" },
     { name = "pillow" },
     { name = "requests" },
@@ -250,6 +252,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "musicserver", editable = "musicserver" },
     { name = "mutagen", specifier = ">=1.47" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "requests", specifier = ">=2.31" },
@@ -267,11 +270,32 @@ dev = [
 ]
 
 [[package]]
+name = "musicserver"
+version = "0.1.0"
+source = { editable = "musicserver" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8.0" },
+    { name = "ruff", specifier = ">=0.6" },
+    { name = "ty", specifier = ">=0.0.72" },
+]
+
+[[package]]
 name = "musictrack"
 version = "0.1.0"
 source = { editable = "musictrack" }
 dependencies = [
-    { name = "musiclib" },
+    { name = "musicserver" },
     { name = "requests" },
     { name = "rich" },
     { name = "spotipy" },
@@ -287,7 +311,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "musiclib", editable = "musiclib" },
+    { name = "musicserver", editable = "musicserver" },
     { name = "requests", specifier = ">=2.31" },
     { name = "rich", specifier = ">=13.0" },
     { name = "spotipy", specifier = ">=2.24" },

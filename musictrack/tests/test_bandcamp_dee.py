@@ -11,7 +11,7 @@ import subprocess
 import zipfile
 
 import pytest
-from musiclib.errors import RemoteError
+from musicserver.ssh import RemoteError
 
 from musictrack.errors import DownloadError
 from musictrack.sources.bandcamp_dee import (

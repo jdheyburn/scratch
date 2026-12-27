@@ -17,7 +17,8 @@ from __future__ import annotations
 import shlex
 from collections.abc import Callable, Sequence
 
-from musictrack.sources.dee import run_with_input
+from musicserver.ssh import run_with_input
+
 from musictrack.sources.plex import DATABASE, DELIMITER, MUSIC_ROOT
 
 BEETS_ROOT = "/mnt/nfs/Backup/media/music"

@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 
 import pytest
-from musiclib.errors import RemoteError
+from musicserver.ssh import RemoteError
 
 import musictrack.commands.reconcile_walk as reconcile_walk_module
 from musictrack.commands.reconcile_get import (

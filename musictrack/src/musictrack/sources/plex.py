@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from musiclib.remote import run_remote
+from musicserver.ssh import run_remote
 
 from musictrack.config import load_plex_url
 from musictrack.errors import MissingToken, PlexError
