@@ -17,7 +17,7 @@ class Candidate:
 
     slug: str
     flac_count: int
-    aup3_count: int
+    project_count: int
     release: Release | None
     cover: Cover | None
 
@@ -26,6 +26,12 @@ class Candidate:
 class Finding:
     severity: str  # "stop" | "warn"
     message: str
+
+
+def _count_projects(directory: Path) -> int:
+    """Audacity projects, one per side. Audacity 4 saves `.aup4`, and a side
+    reopened there can leave both files behind, so names are counted once."""
+    return len({path.stem for path in directory.glob("*.aup[34]")})
 
 
 def observe(directory: Path, release: Release | None) -> Candidate:
@@ -41,7 +47,7 @@ def observe(directory: Path, release: Release | None) -> Candidate:
     return Candidate(
         slug=directory.name,
         flac_count=len(album_flacs(directory)),
-        aup3_count=len(list(directory.glob("*.aup3"))),
+        project_count=_count_projects(directory),
         release=release,
         cover=cover,
     )
@@ -63,13 +69,14 @@ def preflight(candidate: Candidate) -> list[Finding]:
     if (
         release is not None
         and release.sides is not None
-        and candidate.aup3_count
-        and candidate.aup3_count != release.sides
+        and candidate.project_count
+        and candidate.project_count != release.sides
     ):
         findings.append(
             Finding(
                 "warn",
-                f"{candidate.aup3_count} .aup3 projects but the release has {release.sides} sides",
+                f"{candidate.project_count} Audacity projects "
+                f"but the release has {release.sides} sides",
             )
         )
 

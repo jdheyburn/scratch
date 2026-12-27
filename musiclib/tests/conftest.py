@@ -80,7 +80,7 @@ def make_candidate(make_release):
         base = Candidate(
             slug="daphni",
             flac_count=9,
-            aup3_count=4,
+            project_count=4,
             release=make_release(),
             cover=Cover(width=1200, height=1200),
         )

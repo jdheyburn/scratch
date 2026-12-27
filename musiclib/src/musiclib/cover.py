@@ -17,7 +17,8 @@ COVER_MIN_WIDTH = 500
 COVER_PREFERRED_WIDTH = 1000
 
 # Bandcamp encodes artwork size in the filename suffix; _0 is the original.
-_BANDCAMP_ART = re.compile(r"^(https?://[^/]*\.bcbits\.com/img/[^/]+)_(\d+)(\.[a-z]+)$")
+# Newer links add a crop before the size, as in a341776941_1x1_700.avif.
+_BANDCAMP_ART = re.compile(r"^(https?://[^/]*\.bcbits\.com/img/[^/]+?)(?:_\d+x\d+)?_\d+(\.[a-z]+)$")
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,11 @@ class Cover:
 def upgrade_image_url(url: str) -> str:
     """Ask Bandcamp for the original upload instead of a resized variant."""
     match = _BANDCAMP_ART.match(url)
-    return f"{match[1]}_0{match[3]}" if match else url
+    if not match:
+        return url
+    # AVIF is only ever a resized copy, never the upload.
+    extension = ".jpg" if match[2] == ".avif" else match[2]
+    return f"{match[1]}_0{extension}"
 
 
 def prepare_cover(data: bytes) -> tuple[Cover, bytes]:

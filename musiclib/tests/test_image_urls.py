@@ -20,8 +20,17 @@ from musiclib.cover import upgrade_image_url
             "https://f4.bcbits.com/img/a123_7.jpg",
             "https://f4.bcbits.com/img/a123_0.jpg",
         ),
+        # Bandcamp's pages now serve a cropped AVIF; the original is a JPEG.
+        (
+            "https://f4.bcbits.com/img/a341776941_1x1_700.avif",
+            "https://f4.bcbits.com/img/a341776941_0.jpg",
+        ),
+        (
+            "https://f4.bcbits.com/img/a341776941_16.avif",
+            "https://f4.bcbits.com/img/a341776941_0.jpg",
+        ),
     ],
-    ids=["700px", "1200px", "small"],
+    ids=["700px", "1200px", "small", "cropped-avif", "avif"],
 )
 def test_asks_bandcamp_for_the_original_upload(url, expected):
     assert upgrade_image_url(url) == expected

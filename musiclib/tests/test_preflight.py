@@ -38,18 +38,18 @@ def test_cover_size_thresholds(make_candidate, cover, expected):
 
 
 def test_side_count_disagreeing_with_project_files_only_warns(make_candidate):
-    findings = preflight(make_candidate(aup3_count=3))
+    findings = preflight(make_candidate(project_count=3))
     assert severities(findings) == ["warn"]
     assert "side" in findings[0].message.lower()
 
 
 def test_no_side_check_when_the_release_has_no_lettered_positions(make_candidate, make_release):
-    findings = preflight(make_candidate(release=make_release(tracks=9, sides=""), aup3_count=3))
+    findings = preflight(make_candidate(release=make_release(tracks=9, sides=""), project_count=3))
     assert findings == []
 
 
 def test_an_album_without_a_release_skips_track_and_side_checks(make_candidate):
-    assert preflight(make_candidate(release=None, flac_count=16, aup3_count=3)) == []
+    assert preflight(make_candidate(release=None, flac_count=16, project_count=3)) == []
 
 
 def test_an_album_without_a_release_still_requires_a_cover(make_candidate):
