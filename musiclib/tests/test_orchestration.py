@@ -44,8 +44,23 @@ def test_only_a_stop_blocks_an_album(findings, expected):
 def test_counts_what_is_actually_on_disk(on_disk, make_release):
     candidate = observe(on_disk(flacs=9, aup3=4), make_release())
     assert candidate.flac_count == 9
-    assert candidate.aup3_count == 4
+    assert candidate.project_count == 4
     assert candidate.slug == "daphni"
+
+
+def test_counts_projects_saved_by_either_audacity_version(on_disk, make_release):
+    """Audacity 4 saves .aup4. Reopening an .aup3 there leaves both for one side."""
+    directory = on_disk(aup3=2)
+    for name in ("b.aup4", "c.aup4"):
+        (directory / name).write_bytes(b"not really a project")
+    assert observe(directory, make_release()).project_count == 3
+
+
+def test_ignores_audacitys_scratch_files_when_counting_projects(on_disk, make_release):
+    directory = on_disk(aup3=2)
+    for name in ("a.aup3-wal", "a.aup3-shm"):
+        (directory / name).write_bytes(b"")
+    assert observe(directory, make_release()).project_count == 2
 
 
 def test_measures_a_cover_that_is_present(on_disk, make_image, make_release):

@@ -28,7 +28,7 @@ a directory named however you like:
 ```text
 ~/Music/vinyl/wax/
   1.flac  2.flac        the tracks, numbered in play order
-  a.aup3  b.aup3        one project per side
+  a.aup4  b.aup4        one project per side
 ```
 
 The slug is a note to yourself — it never leaves this machine.
@@ -127,8 +127,8 @@ run loses nothing.
 - FLAC count doesn't equal the release's track count
 - No cover, or a cover under 500px — beets' own `minwidth` would reject it
 
-**Warnings** don't block: a cover under 1000px, or an `.aup3` count that disagrees with the
-release's side count. The side check skips itself when Discogs uses numeric rather than
+**Warnings** don't block: a cover under 1000px, or a count of Audacity projects (`.aup3` or
+`.aup4`) that disagrees with the release's side count. The side check skips itself when Discogs uses numeric rather than
 `A1`/`B1` positions.
 
 ### done
@@ -140,7 +140,7 @@ Requires three things before touching anything:
 3. Every library file exists on disk
 
 Then dee's `pending/vinyl/<dest>` moves to `/mnt/nfs/media/vinyl-archive/`, and the local
-directory moves to `~/Music/vinyl/done/` with its `.aup3` files intact. Nothing is deleted.
+directory moves to `~/Music/vinyl/done/` with its Audacity projects intact. Nothing is deleted.
 
 If you picked a different pressing at the beets prompt than the one you captured, the
 applied id won't match. `done` then searches the library by artist and album, and when

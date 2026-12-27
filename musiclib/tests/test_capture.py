@@ -145,7 +145,7 @@ def test_an_album_captured_without_a_cover_is_stopped_by_preflight(directory, an
     run(directory, answers, transport)
 
     findings = preflight(
-        Candidate(slug="daphni", flac_count=9, aup3_count=4, release=None, cover=None)
+        Candidate(slug="daphni", flac_count=9, project_count=4, release=None, cover=None)
     )
     assert is_blocked(findings)
 
