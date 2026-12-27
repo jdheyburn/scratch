@@ -59,10 +59,16 @@ def variants(artist: str, album: str) -> list[tuple[str, str]]:
     Dubplate Vibing Part I`. Sometimes it merely repeats itself, as in `Paul
     St. Hilaire - Paul St. Hilaire - Tikiman Vol.1`. Reading the title both
     ways took the unmatched count from 17 to 10.
+
+    A tail that is the artist's own name is a credit, not a title: `Levon
+    Vincent` selling `Continental Techno Version One - Levon Vincent` is not
+    selling his self-titled album.
     """
     readings = [(artist, album)]
     if " - " in album:
         head, tail = album.split(" - ", 1)
+        if key(tail) and key(tail) == key(artist):
+            return [*readings, (artist, head)]
         readings.append((head, tail))
         readings.append((artist, tail))
     return readings

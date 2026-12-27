@@ -102,6 +102,34 @@ def test_variants_leaves_a_title_without_a_dash_alone():
     assert variants("Zorrovian", "BIOS") == [("Zorrovian", "BIOS")]
 
 
+def test_variants_reads_the_head_as_the_title_when_the_tail_is_the_artist():
+    title = "CONTINENTAL TECHNO VERSION ONE - LEVON VINCENT"
+    assert variants("Levon Vincent", title) == [
+        ("Levon Vincent", title),
+        ("Levon Vincent", "CONTINENTAL TECHNO VERSION ONE"),
+    ]
+
+
+def test_an_artist_suffix_never_matches_a_self_titled_album():
+    """A track purchase has no tracklist, so nothing later corrects this."""
+    library = LibraryIndex(albums=[album("Levon Vincent", "Levon Vincent")], tracks=[])
+    bought = want("Levon Vincent", "CONTINENTAL TECHNO VERSION ONE - LEVON VINCENT")
+    assert library.look_up(bought).verdict == ABSENT
+
+
+def test_an_artist_suffix_still_finds_the_track():
+    library = LibraryIndex(
+        albums=[], tracks=[track("Levon Vincent", "Continental Techno Version One")]
+    )
+    bought = want("Levon Vincent", "CONTINENTAL TECHNO VERSION ONE - LEVON VINCENT")
+    assert library.look_up(bought).verdict == OWNED
+
+
+def test_a_self_titled_album_under_its_own_name_twice_is_owned():
+    library = LibraryIndex(albums=[album("Levon Vincent", "Levon Vincent")], tracks=[])
+    assert library.look_up(want("Levon Vincent", "Levon Vincent - Levon Vincent")).verdict == OWNED
+
+
 def test_a_bandcamp_id_beats_any_renaming():
     """(G)et stamps `bandcamp_id`; a rename at the beets prompt keeps it."""
     library = LibraryIndex(
